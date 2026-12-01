@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ## [Não lançado]
 
+### Adicionado
+
+- Depois de cancelar uma tradução ou de um erro, o popup oferece **Continuar** ou **Tentar de novo**, que retomam de onde pararam sem retraduzir o que já está traduzido. **Traduzir** continua recomeçando do zero ([ADR-020](docs/DECISIONS.md)).
+
 ### Corrigido
 
 - Se você fechar o indicador de progresso no meio da tradução e depois acontecer um erro, o indicador volta a aparecer com a mensagem do erro. Sucesso e erro repetido continuam fechados ([ADR-020](docs/DECISIONS.md)).
