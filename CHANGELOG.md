@@ -29,7 +29,7 @@ Fase 5 — o texto que você está lendo é traduzido primeiro.
 
 ### Conhecido
 
-- Medido no Chrome real (i5-13420H, só CPU): o primeiro trecho da tela é traduzido em 1,7 a 4,2 s, e nenhuma tarefa longa acima de 50 ms apareceu durante a rolagem. Com uma tradução por vez, depois de um salto longo a tela inteira pode levar até cerca de 30 s para ficar toda traduzida, em ordem de leitura.
+- Medido no Chrome real (i5-13420H, só CPU): o primeiro trecho da tela é traduzido em 1,7 a 4,2 s, e nenhuma tarefa longa acima de 50 ms apareceu durante a rolagem. Com uma tradução por vez, depois de um salto longo o trecho visível que mais esperou levou até cerca de 30 s, e a tela é traduzida em ordem de leitura.
 - Depois de clicar em **Fechar** no indicador, ele não volta até a próxima tradução, nem para mostrar um erro; o popup continua mostrando o estado.
 - O indicador ainda não foi conferido com Dark Reader, tema escuro do sistema e leitor de tela em uso real.
 
