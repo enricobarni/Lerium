@@ -60,7 +60,13 @@ export type PageInjectResponse =
 // popup → content script
 
 export type PageCommandName =
-  'get-state' | 'start' | 'resume' | 'cancel' | 'show-original' | 'show-translation';
+  | 'get-state'
+  | 'start'
+  | 'resume'
+  | 'cancel'
+  | 'show-original'
+  | 'show-translation'
+  | 'translate-selection';
 
 /**
  * Comando do popup ao content script. `start` deve ser precedido de
@@ -73,6 +79,11 @@ export type PageCommandName =
  * `page:inject`, pois abre uma porta nova com o service worker, como `start`.
  * É um comando novo: um content script antigo (página não recarregada depois de
  * atualizar a extensão) o recusa como comando desconhecido (`invalid_request`).
+ *
+ * `translate-selection` (ADR-005) traduz a seleção atual do usuário, num job
+ * independente do da página (Port própria). Não leva texto: o content script
+ * lê a seleção ele mesmo. A resposta traz o estado atual da página, inalterado,
+ * mais o `selection` (`SelectionAck`). Content antigo o trata como desconhecido.
  */
 export interface PageCommand {
   type: typeof PAGE_COMMAND_MESSAGE_TYPE;
@@ -120,8 +131,25 @@ export interface VisibleLatencyView {
   maxMs: number;
 }
 
+/** Por que a seleção não foi enviada (conjunto fechado; espelha o runner da seleção). */
+export type SelectionAckRefusalReason = 'empty' | 'editable' | 'excluded' | 'too_long';
+
+/**
+ * Confirmação síncrona do comando `translate-selection` (ADR-005). Só diz se a
+ * tradução da seleção COMEÇOU ou por que foi recusada; o resultado em si
+ * aparece no balão da página. Nunca carrega texto: o texto selecionado só
+ * trafega do content para o service worker pela Port própria da seleção.
+ */
+export type SelectionAck =
+  { status: 'started' } | { status: 'refused'; reason: SelectionAckRefusalReason };
+
+/**
+ * `selection` só vem na resposta de `translate-selection`; nas dos outros
+ * comandos o campo é ausente. É opcional e aditivo: um popup antigo o ignora.
+ */
 export type PageCommandResponse =
-  { ok: true; state: PageStateView } | { ok: false; error: 'invalid_request' };
+  | { ok: true; state: PageStateView; selection?: SelectionAck }
+  | { ok: false; error: 'invalid_request' };
 
 // ---------------------------------------------------------------------------
 // Validação
@@ -142,6 +170,14 @@ const COMMANDS: Readonly<Record<PageCommandName, true>> = Object.freeze({
   cancel: true,
   'show-original': true,
   'show-translation': true,
+  'translate-selection': true,
+});
+
+const REFUSAL_REASONS: Readonly<Record<SelectionAckRefusalReason, true>> = Object.freeze({
+  empty: true,
+  editable: true,
+  excluded: true,
+  too_long: true,
 });
 
 const STATUSES: Readonly<Record<PageStatus, true>> = Object.freeze({
@@ -271,12 +307,28 @@ function parseStateView(input: unknown): PageStateView | null {
   return state;
 }
 
+/** Valida o ack (objeto novo, sem campos extras) ou `null`. */
+export function parseSelectionAck(input: unknown): SelectionAck | null {
+  if (!isRecord(input)) return null;
+  if (input.status === 'started') return { status: 'started' };
+  if (input.status === 'refused') {
+    const { reason } = input;
+    if (!isOneOf(REFUSAL_REASONS, reason)) return null;
+    return { status: 'refused', reason };
+  }
+  return null;
+}
+
 export function parsePageCommandResponse(input: unknown): PageCommandResponse | null {
   if (!isRecord(input)) return null;
   if (input.ok === true) {
     const state = parseStateView(input.state);
     if (state === null) return null;
-    return { ok: true, state };
+    if (input.selection === undefined) return { ok: true, state };
+    const selection = parseSelectionAck(input.selection);
+    // Ack presente mas fora da lista fechada: a resposta inteira é rejeitada.
+    if (selection === null) return null;
+    return { ok: true, state, selection };
   }
   if (input.ok === false) {
     if (input.error !== 'invalid_request') return null;

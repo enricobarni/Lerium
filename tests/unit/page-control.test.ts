@@ -8,6 +8,7 @@ import {
   parsePageCommandResponse,
   parsePageInjectRequest,
   parsePageInjectResponse,
+  parseSelectionAck,
   parseVisibleLatency,
 } from '../../src/shared/page-control';
 
@@ -436,5 +437,81 @@ describe('parsePageCommand: resume (ADR-020)', () => {
     for (const command of ['Resume', 'RESUME', 'resume ', 'continue', 'retry']) {
       expect(parsePageCommand({ type: 'page:command', command })).toBeNull();
     }
+  });
+});
+
+describe('translate-selection (ADR-005)', () => {
+  it('parsePageCommand aceita o comando e devolve um objeto novo só com tipo e comando', () => {
+    const parsed = parsePageCommand({
+      type: 'page:command',
+      command: 'translate-selection',
+      text: 'texto que não deve atravessar',
+    });
+    expect(parsed).toEqual({ type: 'page:command', command: 'translate-selection' });
+    expect(Object.keys(parsed ?? {})).toEqual(['type', 'command']);
+  });
+
+  it('recusa variações do nome', () => {
+    for (const command of ['translateSelection', 'translate_selection', 'Translate-Selection']) {
+      expect(parsePageCommand({ type: 'page:command', command })).toBeNull();
+    }
+  });
+
+  it('parseSelectionAck aceita started e cada motivo válido, sem campos extras', () => {
+    expect(parseSelectionAck({ status: 'started', text: 'x' })).toEqual({ status: 'started' });
+    for (const reason of ['empty', 'editable', 'excluded', 'too_long']) {
+      expect(parseSelectionAck({ status: 'refused', reason, extra: 1 })).toEqual({
+        status: 'refused',
+        reason,
+      });
+    }
+  });
+
+  it('parseSelectionAck rejeita motivo desconhecido, ausente e formas inválidas', () => {
+    for (const reason of ['other', '', 'toString', '__proto__', 1, null, undefined]) {
+      expect(parseSelectionAck({ status: 'refused', reason })).toBeNull();
+    }
+    for (const input of [...NOT_RECORDS, { status: 'done' }, { status: 'refused' }, {}]) {
+      expect(parseSelectionAck(input)).toBeNull();
+    }
+  });
+
+  it('a resposta aceita o ack opcional e o devolve validado', () => {
+    expect(parsePageCommandResponse({ ok: true, state: STATE })).toEqual({
+      ok: true,
+      state: STATE,
+    });
+    expect(
+      parsePageCommandResponse({ ok: true, state: STATE, selection: { status: 'started' } }),
+    ).toEqual({ ok: true, state: STATE, selection: { status: 'started' } });
+    expect(
+      parsePageCommandResponse({
+        ok: true,
+        state: STATE,
+        selection: { status: 'refused', reason: 'too_long' },
+      }),
+    ).toEqual({ ok: true, state: STATE, selection: { status: 'refused', reason: 'too_long' } });
+  });
+
+  it('a resposta com ack fora da lista fechada é rejeitada por inteiro', () => {
+    for (const selection of [
+      { status: 'refused', reason: 'other' },
+      { status: 'refused' },
+      { status: 'nope' },
+      'started',
+      null,
+    ]) {
+      expect(parsePageCommandResponse({ ok: true, state: STATE, selection })).toBeNull();
+    }
+  });
+
+  it('o ack não vale em resposta de erro: o campo é descartado', () => {
+    expect(
+      parsePageCommandResponse({
+        ok: false,
+        error: 'invalid_request',
+        selection: { status: 'started' },
+      }),
+    ).toEqual({ ok: false, error: 'invalid_request' });
   });
 });

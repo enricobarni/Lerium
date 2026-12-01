@@ -20,6 +20,8 @@
  * - Eventos DOM são compartilhados com a página: `handlePageHide` só repassa
  *   `pagehide` confiável (`isTrusted`), gerado pelo navegador. Um evento
  *   sintético (`dispatchEvent`) da página é ignorado e não desativa o Lerium.
+ * - `translate-selection` (ADR-005): só com a feature de seleção configurada;
+ *   passa pela mesma checagem de remetente e não mexe no job da página.
  * - `createOverlayStateListener`: liga o estado do job ao indicador de
  *   progresso; uma falha no indicador nunca interrompe o job.
  */
@@ -29,6 +31,7 @@ import {
   parseVisibleLatency,
   type PageCommandResponse,
   type PageStateView,
+  type SelectionAck,
 } from '../shared/page-control';
 import type { JobRunner, JobState } from './job-runner';
 import type { ProgressOverlay } from './progress-overlay';
@@ -39,6 +42,12 @@ export interface ContentControllerDeps {
   runtimeId: string;
   /** `chrome.runtime.getURL('')`, isto é, `chrome-extension://<id>/`. */
   extensionOrigin: string;
+  /**
+   * Tradução da seleção (ADR-005), opcional. Sem ela, `translate-selection` é
+   * tratado como comando desconhecido. Tem Port própria: não toca no job da
+   * página nem no `PageStateView`.
+   */
+  selection?: { translateSelection(): SelectionAck };
 }
 
 export interface MessageSenderLike {
@@ -90,7 +99,7 @@ export function createOverlayStateListener(
 }
 
 export function createContentController(deps: ContentControllerDeps): ContentController {
-  const { runner, runtimeId, extensionOrigin } = deps;
+  const { runner, runtimeId, extensionOrigin, selection } = deps;
   const originValid = runtimeId !== '' && extensionOrigin === `chrome-extension://${runtimeId}/`;
 
   const isTrusted = (sender: MessageSenderLike): boolean =>
@@ -104,6 +113,14 @@ export function createContentController(deps: ContentControllerDeps): ContentCon
       if (!isTrusted(sender)) return undefined;
       const command = parsePageCommand(message);
       if (command === null) return { ok: false, error: 'invalid_request' };
+      if (command.command === 'translate-selection') {
+        // Já passou pela checagem de remetente acima. Sem a feature, é tão
+        // inválido quanto um comando desconhecido. O estado devolvido é o da
+        // página, intocado; só o ack da seleção vai no campo novo.
+        if (selection === undefined) return { ok: false, error: 'invalid_request' };
+        const ack = selection.translateSelection();
+        return { ok: true, state: toPageStateView(runner.getState()), selection: ack };
+      }
       switch (command.command) {
         case 'start':
           // Um job em andamento não é reiniciado: o popup reenvia `start`
