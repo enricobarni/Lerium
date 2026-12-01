@@ -16,13 +16,14 @@
   página.
 - **Gate da Fase 5 medido em 01/12/2026 e registrado com ressalvas**
   (seção 4.1 e [PROGRESS.md](PROGRESS.md#fase-5--gate-docsphase-5-gate)).
-  Falta versionar a `0.3.0` (seção 4.2). **Nenhuma branch de código está
-  aberta.**
+  A `0.3.0` está versionada em branch local, sem push nem tag (seção 4.2).
+  **Nenhuma branch de código está aberta.**
 - **Estado do repositório:** `main` em `b37b2e3`; sem worktrees de agentes;
   2068 testes (48 arquivos) e 35 E2E passando na última validação completa
   de código (`feat/progress-overlay`); CI verde.
 - **Combinado na sessão de 01/12/2026:** medir o Gate, registrá-lo com
-  ressalvas e seguir para a `0.3.0`. A próxima sessão continua pela seção 4.2.
+  ressalvas e seguir para a `0.3.0`, tudo local. A próxima sessão continua
+  pelo item 3 da seção 4.2 e, depois do merge, pela Fase 6 (seção 4.3).
 
 ## 2. O produto
 
@@ -108,14 +109,18 @@ dependem do ambiente do responsável:
 
 ### 4.2 Agente: a versão 0.3.0
 
-1. ~~Branch `docs/phase-5-gate`~~: feita (resultados no PROGRESS e no
-   TEST_PLAN).
-2. Branch `chore/release-0.3.0`: versão em `package.json`,
-   `package-lock.json` e `public/manifest.json`; mover `[Não lançado]` do
-   CHANGELOG para `[0.3.0]`; validar lint, typecheck, test, build e E2E
-   (o E2E local falha se o Ollama estiver aberto na porta 11434: confiar no
-   CI, sem fechá-lo).
-3. Tag `v0.3.0` e release: **feitas pelo responsável** depois do merge.
+1. ~~Branch `docs/phase-5-gate`~~: feita, local (resultados no PROGRESS e
+   no TEST_PLAN).
+2. ~~Branch `chore/release-0.3.0`~~: feita, local, **empilhada sobre
+   `docs/phase-5-gate`** (o registro da release depende da seção do Gate).
+   Versão em `package.json`, lockfile e manifesto; CHANGELOG em `[0.3.0]`;
+   lint, typecheck, test (2068/2068) e build com código 0. O E2E ficou
+   NOT_RUN localmente (o Ollama do responsável ocupa a porta 11434): quem o
+   prova é o CI, depois do push.
+3. **Pendente, do responsável:** autorizar o push das duas branches e a
+   abertura dos PRs; mesclar `docs/phase-5-gate` e depois
+   `chore/release-0.3.0` (o segundo PR só fica limpo depois do primeiro);
+   criar a tag `v0.3.0` e o release.
 
 ### 4.3 Depois: Fase 6 — Seleção, contexto e controles
 
