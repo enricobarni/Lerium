@@ -370,23 +370,84 @@ describe('progress overlay: Fechar', () => {
     expect(t.hosts()).toHaveLength(1);
   });
 
-  it('clique confiável esconde sem cancelar; só um novo início o traz de volta', () => {
+  it('clique confiável esconde sem cancelar; sucesso e parcial não o trazem de volta; só um novo início o traz', () => {
     const t = setup();
     t.show(translating(1));
     t.trustedClick(t.closeButton());
     expect(t.hosts()).toEqual([]);
     expect(t.frames.size).toBe(0);
 
-    // O mesmo job continua: nada aparece, nem no fim.
+    // O mesmo job continua: nada aparece, nem no fim (sucesso ou parcial).
+    // ADR-020: antes, um erro também ficava escondido aqui; agora ele reabre
+    // (teste "um erro depois de Fechar reabre o indicador").
     t.show(translating(2));
     t.show(translated());
-    t.show(state({ status: 'error', error: 'network' }));
+    t.show(translated({ failed: 1, done: 3 }));
     expect(t.hosts()).toEqual([]);
 
     // Novo início.
     t.show(translating(0));
     expect(t.hosts()).toHaveLength(1);
     expect(t.message()).toBe(translatingMessage(0, 4));
+  });
+
+  it('um erro depois de Fechar reabre o indicador com a mensagem do erro (ADR-020)', () => {
+    const t = setup();
+    t.show(translating(1));
+    t.trustedClick(t.closeButton());
+    t.show(translating(2));
+    expect(t.hosts()).toEqual([]);
+
+    t.show(state({ status: 'error', error: 'network', total: 4, done: 2 }));
+    expect(t.hosts()).toHaveLength(1);
+    expect(t.message()).toBe(STATE_ERROR_MESSAGES.network);
+  });
+
+  it('um erro que vem depois de um sucesso fechado também reabre', () => {
+    const t = setup();
+    t.show(translating(1));
+    t.trustedClick(t.closeButton());
+    t.show(translated());
+    expect(t.hosts()).toEqual([]);
+
+    t.show(state({ status: 'error', error: 'network', total: 4, done: 4 }));
+    expect(t.hosts()).toHaveLength(1);
+    expect(t.message()).toBe(STATE_ERROR_MESSAGES.network);
+  });
+
+  it('fechar de novo o erro o esconde, e o mesmo erro repetido não reabre', () => {
+    const t = setup();
+    t.show(translating(1));
+    t.trustedClick(t.closeButton());
+    const failure = state({ status: 'error', error: 'network', total: 4, done: 2 });
+    t.show(failure);
+    expect(t.hosts()).toHaveLength(1);
+
+    t.trustedClick(t.closeButton());
+    expect(t.hosts()).toEqual([]);
+
+    // O popup e o job seguem repetindo o estado de erro: nada volta.
+    t.show(failure);
+    t.show({ ...failure });
+    expect(t.hosts()).toEqual([]);
+  });
+
+  it('depois de reabrir por erro, um novo início volta a mostrar o progresso', () => {
+    const t = setup();
+    t.show(translating(1));
+    t.trustedClick(t.closeButton());
+    t.show(state({ status: 'error', error: 'network', total: 4, done: 1 }));
+    expect(t.message()).toBe(STATE_ERROR_MESSAGES.network);
+
+    t.show(translating(0));
+    expect(t.hosts()).toHaveLength(1);
+    expect(t.message()).toBe(translatingMessage(0, 4));
+  });
+
+  it('um erro sem nenhum Fechar antes continua como estava: sem sessão, sem indicador', () => {
+    const t = setup();
+    t.show(state({ status: 'error', error: 'network' }));
+    expect(t.hosts()).toEqual([]);
   });
 });
 
