@@ -46,6 +46,8 @@ export interface PopupDeps {
 export interface PopupController {
   open(): Promise<void>;
   translate(): Promise<void>;
+  /** "Continuar"/"Tentar de novo": retoma sem refazer o que já foi aplicado. */
+  resume(): Promise<void>;
   cancel(): Promise<void>;
   showOriginal(): Promise<void>;
   showTranslation(): Promise<void>;
@@ -184,6 +186,25 @@ export function createPopupController(deps: PopupDeps): PopupController {
     return null;
   }
 
+  /**
+   * Comandos que (re)iniciam trabalho (`start`, `resume`) seguem o contrato de
+   * page-control.ts: `page:inject` imediatamente antes, pois o registro do
+   * service worker pode ter sumido. `act` já barra o duplo clique (um inject,
+   * um comando) e só estes dois comandos passam por aqui, nunca `cancel`.
+   */
+  function injectThenCommand(command: 'start' | 'resume'): Promise<void> {
+    return act(async (id) => {
+      show({ kind: 'busy' });
+      const failure = await inject(id);
+      if (failure !== null) return failure;
+      const input = await runCommand(id, command);
+      // Injeção acabou de dar certo: sem resposta aqui, a preparação falhou.
+      return input.kind === 'not_injected'
+        ? { kind: 'inject_error', error: 'injection_failed' }
+        : input;
+    });
+  }
+
   return {
     async open() {
       let tab: ActiveTab | null;
@@ -200,20 +221,9 @@ export function createPopupController(deps: PopupDeps): PopupController {
       await act((id) => runCommand(id, 'get-state'));
     },
 
-    translate() {
-      return act(async (id) => {
-        show({ kind: 'busy' });
-        // Contrato (page-control.ts): `page:inject` imediatamente antes de
-        // todo `start`, pois o registro do service worker pode ter sumido.
-        const failure = await inject(id);
-        if (failure !== null) return failure;
-        const input = await runCommand(id, 'start');
-        // Injeção acabou de dar certo: sem resposta aqui, a preparação falhou.
-        return input.kind === 'not_injected'
-          ? { kind: 'inject_error', error: 'injection_failed' }
-          : input;
-      });
-    },
+    translate: () => injectThenCommand('start'),
+    // "Continuar" e "Tentar de novo": mesmo caminho do start, com outro comando.
+    resume: () => injectThenCommand('resume'),
 
     cancel: () => act((id) => runCommand(id, 'cancel')),
     showOriginal: () => act((id) => runCommand(id, 'show-original')),

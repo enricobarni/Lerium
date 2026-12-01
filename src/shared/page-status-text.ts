@@ -24,6 +24,13 @@ export const COMMAND_FAILED_MESSAGE =
   'Não foi possível falar com a página. Recarregue a página e tente de novo.';
 export const INVALID_CONFIG_MESSAGE = 'Configuração inválida. Revise as configurações.';
 
+/**
+ * Rótulos do botão de retomar (ADR-020). Fixos de propósito: o rótulo nunca
+ * vem do estado da página, que é dado não confiável.
+ */
+export const RESUME_LABEL = 'Continuar';
+export const RETRY_LABEL = 'Tentar de novo';
+
 /** Mensagem de cada erro do job. */
 export const STATE_ERROR_MESSAGES: Readonly<Record<PageStateError, string>> = Object.freeze({
   network: 'O Ollama não respondeu. Verifique se ele está aberto e tente de novo.',

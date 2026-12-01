@@ -9,6 +9,8 @@ import {
   partialMessage,
   PREPARE_FAILED_MESSAGE,
   READY_MESSAGE,
+  RESUME_LABEL,
+  RETRY_LABEL,
   SHOWING_ORIGINAL_MESSAGE,
   STATE_ERROR_MESSAGES,
   TRANSLATED_MESSAGE,
@@ -44,6 +46,8 @@ export {
   partialMessage,
   PREPARE_FAILED_MESSAGE,
   READY_MESSAGE,
+  RESUME_LABEL,
+  RETRY_LABEL,
   SHOWING_ORIGINAL_MESSAGE,
   TRANSLATED_MESSAGE,
   TRANSLATING_ANNOUNCE,
@@ -58,6 +62,8 @@ export interface PageButtons {
   cancel: boolean;
   showOriginal: boolean;
   showTranslation: boolean;
+  /** "Continuar" (cancelado) ou "Tentar de novo" (erro): retoma sem refazer o que já foi aplicado. */
+  resume: boolean;
   openOptions: boolean;
 }
 
@@ -68,6 +74,11 @@ export interface PageViewModel {
   tone: PageTone;
   progress?: { value: number; max: number };
   buttons: PageButtons;
+  /**
+   * Rótulo do botão de retomar. Sempre um texto fixo daqui, nunca derivado do
+   * estado da página; ausente quando `buttons.resume` é falso.
+   */
+  resumeLabel?: string;
   /** Destaca "Abrir configurações": a correção está lá. */
   highlightOptions: boolean;
   /**
@@ -111,6 +122,7 @@ const NO_BUTTONS: PageButtons = Object.freeze({
   cancel: false,
   showOriginal: false,
   showTranslation: false,
+  resume: false,
   openOptions: true,
 });
 
@@ -118,15 +130,18 @@ function view(
   message: string,
   tone: PageTone,
   buttons: Partial<PageButtons>,
-  options: { highlightOptions?: boolean; announce?: string } = {},
+  options: { highlightOptions?: boolean; announce?: string; resumeLabel?: string } = {},
 ): PageViewModel {
-  return {
+  const model: PageViewModel = {
     message,
     tone,
     buttons: { ...NO_BUTTONS, ...buttons },
     highlightOptions: options.highlightOptions ?? false,
     announce: options.announce ?? message,
   };
+  // A chave só existe quando há botão de retomar (testes comparam com toEqual).
+  if (options.resumeLabel !== undefined) model.resumeLabel = options.resumeLabel;
+  return model;
 }
 
 function describeState(state: PageStateView): PageViewModel {
@@ -157,16 +172,26 @@ function describeState(state: PageStateView): PageViewModel {
 
   if (status === 'error') {
     const error = state.error ?? 'interrupted';
-    return view(STATE_ERROR_MESSAGES[error], 'error', toggles, {
-      highlightOptions: STATE_ERRORS_FIXED_IN_OPTIONS[error],
-    });
+    // Também no erro de configuração: o destaque fica em "Abrir configurações",
+    // mas quem já corrigiu lá pode tentar de novo sem recomeçar do zero.
+    return view(
+      STATE_ERROR_MESSAGES[error],
+      'error',
+      { ...toggles, resume: true },
+      { highlightOptions: STATE_ERRORS_FIXED_IN_OPTIONS[error], resumeLabel: RETRY_LABEL },
+    );
   }
+
+  // "Continuar" vale também mostrando o original: o que já foi aplicado é mantido.
+  const resumable = status === 'cancelled';
+  const buttons: Partial<PageButtons> = resumable ? { ...toggles, resume: true } : toggles;
+  const options = resumable ? { resumeLabel: RESUME_LABEL } : {};
 
   if (hasTranslation && state.view === 'original') {
-    return view(SHOWING_ORIGINAL_MESSAGE, 'info', toggles);
+    return view(SHOWING_ORIGINAL_MESSAGE, 'info', buttons, options);
   }
 
-  if (status === 'cancelled') return view(CANCELLED_MESSAGE, 'info', toggles);
+  if (resumable) return view(CANCELLED_MESSAGE, 'info', buttons, options);
 
   if (status === 'translated') {
     if (total === 0) return view(NO_TEXT_MESSAGE, 'warning', toggles);
@@ -206,10 +231,11 @@ export function describePage(input: PageViewInput): PageViewModel {
 
 /** Ordem dos botões de ação equivalentes, para onde o foco vai quando o focado some. */
 const FOCUS_FALLBACK: Readonly<Record<PageButton, readonly PageButton[]>> = Object.freeze({
-  translate: ['cancel', 'showOriginal', 'showTranslation'],
-  cancel: ['showOriginal', 'translate', 'showTranslation'],
-  showOriginal: ['showTranslation', 'translate', 'cancel'],
-  showTranslation: ['showOriginal', 'translate', 'cancel'],
+  translate: ['cancel', 'resume', 'showOriginal', 'showTranslation'],
+  cancel: ['resume', 'showOriginal', 'translate', 'showTranslation'],
+  resume: ['cancel', 'showOriginal', 'showTranslation', 'translate'],
+  showOriginal: ['showTranslation', 'resume', 'translate', 'cancel'],
+  showTranslation: ['showOriginal', 'resume', 'translate', 'cancel'],
   openOptions: [],
 });
 
@@ -223,6 +249,12 @@ export function focusFallback(hidden: PageButton, buttons: PageButtons): PageBut
 
 /** Primeiro botão de ação visível, na ordem da tela. */
 export function firstActionButton(buttons: PageButtons): PageButton | null {
-  const order: readonly PageButton[] = ['translate', 'cancel', 'showOriginal', 'showTranslation'];
+  const order: readonly PageButton[] = [
+    'resume',
+    'translate',
+    'cancel',
+    'showOriginal',
+    'showTranslation',
+  ];
   return order.find((button) => buttons[button]) ?? null;
 }

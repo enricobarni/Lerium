@@ -57,6 +57,7 @@ if (elements) {
   });
 
   const { buttons } = elements;
+  buttons.resume.addEventListener('click', () => void controller.resume());
   buttons.translate.addEventListener('click', () => void controller.translate());
   buttons.cancel.addEventListener('click', () => void controller.cancel());
   buttons.showOriginal.addEventListener('click', () => void controller.showOriginal());

@@ -39,6 +39,10 @@ interface FakePort {
   readonly port: PortLike;
   readonly inFlight: JobUnitMessage[];
   disconnected(): boolean;
+  /** Total de `job:unit` enviados por esta porta (inclusive os já respondidos). */
+  readonly sentUnits: number;
+  /** Entrega uma mensagem do service worker aos ouvintes da porta. */
+  deliver(message: unknown): void;
   runToEnd(translate: (text: string) => string): void;
 }
 
@@ -47,11 +51,13 @@ function createFakePort(): FakePort {
   const disconnectListeners = new Set<() => void>();
   const inFlight: JobUnitMessage[] = [];
   let disconnected = false;
+  let sentUnits = 0;
   const port: PortLike = {
     name: PAGE_JOB_PORT_NAME,
     postMessage(message) {
       if (disconnected) throw new Error('disconnected');
       if ((message as { type?: unknown }).type === 'job:unit') {
+        sentUnits += 1;
         inFlight.push(message as JobUnitMessage);
       }
     },
@@ -71,6 +77,12 @@ function createFakePort(): FakePort {
     port,
     inFlight,
     disconnected: () => disconnected,
+    get sentUnits() {
+      return sentUnits;
+    },
+    deliver(message) {
+      for (const listener of [...messageListeners]) listener(message);
+    },
     runToEnd(translate) {
       for (let unit = inFlight.shift(); unit !== undefined; unit = inFlight.shift()) {
         const result = {
@@ -144,6 +156,7 @@ function fakeRunner(state: JobState): { runner: JobRunner; calls: string[] } {
       cancel: record('cancel'),
       showOriginal: record('showOriginal'),
       showTranslation: record('showTranslation'),
+      resume: record('resume'),
       dispose: record('dispose'),
       getState: () => ({ ...state }),
     },
@@ -439,6 +452,85 @@ describe('createContentController — comandos', () => {
     });
     expect(parsePageCommandResponse(response)).toEqual(response);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('createContentController — resume (ADR-020)', () => {
+  const controllerFor = (status: JobState['status']) => {
+    const state: JobState = { ...IDLE_STATE, status, view: 'translation', total: 3, done: 1 };
+    const { runner, calls } = fakeRunner(state);
+    const controller = createContentController({
+      runner,
+      runtimeId: RUNTIME_ID,
+      extensionOrigin: ORIGIN,
+    });
+    return { controller, calls, state };
+  };
+
+  it.each(['cancelled', 'error'] as const)('com status %s chama runner.resume', (status) => {
+    const { controller, calls, state } = controllerFor(status);
+    expect(controller.handleMessage(command('resume'), POPUP)).toEqual({ ok: true, state });
+    expect(calls).toEqual(['resume']);
+  });
+
+  // O JobStatus do projeto não tem "loading": os estados possíveis são estes.
+  it.each(['translating', 'idle', 'translated'] as const)(
+    'com status %s não faz nada e devolve o estado atual',
+    (status) => {
+      const { controller, calls, state } = controllerFor(status);
+      expect(controller.handleMessage(command('resume'), POPUP)).toEqual({ ok: true, state });
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it('remetente não confiável não dispara resume', () => {
+    const { controller, calls } = controllerFor('cancelled');
+    expect(controller.handleMessage(command('resume'), { id: RUNTIME_ID, url: 'https://x/' })).toBe(
+      undefined,
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it('runner real: cancelar no meio e continuar traduz só o que faltava, sem reabrir o que já foi feito', () => {
+    const { document, controller, ports, port } = setup(
+      '<p>First line here.</p><p>Second line here.</p><p>Third line here.</p>',
+    );
+    const before = serialize(document);
+    controller.handleMessage(command('start'), POPUP);
+    // Janela de uma unidade: responde só a primeira e cancela.
+    const first = port();
+    const unit = first.inFlight.shift();
+    if (unit === undefined) throw new Error('sem unidade em voo');
+    first.deliver({
+      type: 'job:result',
+      jobId: unit.jobId,
+      unitId: unit.unitId,
+      ok: true,
+      text: upperCase(unit.text),
+    });
+    controller.handleMessage(command('cancel'), POPUP);
+
+    const resumed = controller.handleMessage(command('resume'), POPUP);
+    expect(resumed).toMatchObject({
+      ok: true,
+      state: { status: 'translating', view: 'translation', total: 3, done: 1, failed: 0 },
+    });
+    expect(ports).toHaveLength(2);
+    port().runToEnd(upperCase);
+    // Só duas unidades novas: a primeira não foi retraduzida.
+    expect(ports[1]?.sentUnits).toBe(2);
+    expect(controller.handleMessage(command('get-state'), POPUP)).toMatchObject({
+      state: { status: 'translated', total: 3, done: 3 },
+    });
+    controller.handleMessage(command('show-original'), POPUP);
+    expect(serialize(document)).toBe(before);
+  });
+
+  it('resume durante o job não abre outra porta', () => {
+    const { controller, ports } = setup();
+    controller.handleMessage(command('start'), POPUP);
+    controller.handleMessage(command('resume'), POPUP);
+    expect(ports).toHaveLength(1);
   });
 });
 

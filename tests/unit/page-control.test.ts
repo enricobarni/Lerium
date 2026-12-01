@@ -423,3 +423,18 @@ describe('parsePageCommandResponse', () => {
     }
   });
 });
+
+describe('parsePageCommand: resume (ADR-020)', () => {
+  it('aceita "resume" e devolve um objeto novo só com tipo e comando', () => {
+    const input = withProto({ type: 'page:command', command: 'resume', text: 'página' });
+    const parsed = parsePageCommand(input);
+    expect(parsed).toEqual({ type: 'page:command', command: 'resume' });
+    expect(Object.keys(parsed ?? {})).toEqual(['type', 'command']);
+  });
+
+  it('continua recusando variações do nome', () => {
+    for (const command of ['Resume', 'RESUME', 'resume ', 'continue', 'retry']) {
+      expect(parsePageCommand({ type: 'page:command', command })).toBeNull();
+    }
+  });
+});

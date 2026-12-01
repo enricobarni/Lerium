@@ -15,6 +15,8 @@ import {
   NOTHING_TRANSLATED_MESSAGE,
   PREPARE_FAILED_MESSAGE,
   READY_MESSAGE,
+  RESUME_LABEL,
+  RETRY_LABEL,
   SHOWING_ORIGINAL_MESSAGE,
   TRANSLATED_MESSAGE,
   TRANSLATING_ANNOUNCE,
@@ -64,6 +66,7 @@ const buttons = (visible: Partial<PageButtons>): PageButtons => ({
   cancel: false,
   showOriginal: false,
   showTranslation: false,
+  resume: false,
   openOptions: true,
   ...visible,
 });
@@ -255,14 +258,14 @@ describe('describePage: cancelled', () => {
     expect(describePage(state({ status: 'cancelled', total: 4 }))).toMatchObject({
       message: CANCELLED_MESSAGE,
       tone: 'info',
-      buttons: buttons({ translate: true }),
+      buttons: buttons({ translate: true, resume: true }),
     });
   });
 
   it('com tradução parcial: Mostrar original', () => {
     expect(describePage(state({ status: 'cancelled', total: 4, done: 2 }))).toMatchObject({
       message: CANCELLED_MESSAGE,
-      buttons: buttons({ translate: true, showOriginal: true }),
+      buttons: buttons({ translate: true, resume: true, showOriginal: true }),
     });
   });
 
@@ -270,7 +273,7 @@ describe('describePage: cancelled', () => {
     const view = describePage(state({ status: 'cancelled', view: 'original', total: 4, done: 2 }));
     expect(view).toMatchObject({
       message: SHOWING_ORIGINAL_MESSAGE,
-      buttons: buttons({ translate: true, showTranslation: true }),
+      buttons: buttons({ translate: true, resume: true, showTranslation: true }),
     });
   });
 });
@@ -298,8 +301,10 @@ describe('describePage: error', () => {
     expect(view).toEqual({
       message,
       tone: 'error',
+      resumeLabel: RETRY_LABEL,
       buttons: buttons({
         translate: true,
+        resume: true,
         showOriginal: done > 0 && pageView === 'translation',
         showTranslation: done > 0 && pageView === 'original',
       }),
@@ -310,6 +315,60 @@ describe('describePage: error', () => {
 
   it('erro sem código: tratado como interrompido', () => {
     expect(describePage(state({ status: 'error' })).message).toBe(expected.interrupted[0]);
+  });
+});
+
+describe('describePage: resume (ADR-020)', () => {
+  it('rótulos fixos', () => {
+    expect(RESUME_LABEL).toBe('Continuar');
+    expect(RETRY_LABEL).toBe('Tentar de novo');
+  });
+
+  it('cancelled oferece "Continuar" (sem tradução aplicada também) e mantém Traduzir', () => {
+    for (const done of [0, 2]) {
+      const view = describePage(state({ status: 'cancelled', total: 4, done }));
+      expect(view.buttons.resume).toBe(true);
+      expect(view.buttons.translate).toBe(true);
+      expect(view.resumeLabel).toBe(RESUME_LABEL);
+    }
+  });
+
+  it('error oferece "Tentar de novo", inclusive no erro de configuração (com destaque nas opções)', () => {
+    for (const error of STATE_ERRORS) {
+      const view = describePage(state({ status: 'error', error, total: 4 }));
+      expect(view.buttons.resume).toBe(true);
+      expect(view.buttons.translate).toBe(true);
+      expect(view.resumeLabel).toBe(RETRY_LABEL);
+    }
+    const config = describePage(state({ status: 'error', error: 'forbidden' }));
+    expect(config.highlightOptions).toBe(true);
+  });
+
+  const withoutResume: Array<[string, PageViewInput]> = [
+    ['idle', state({ status: 'idle' })],
+    ['translating', state({ status: 'translating', total: 3 })],
+    ['translated', state({ status: 'translated', total: 3, done: 3 })],
+    ['translated com falhas', state({ status: 'translated', total: 3, done: 2, failed: 1 })],
+    ['sem content script', { kind: 'not_injected' }],
+    ['falha de comando', { kind: 'command_error' }],
+    ['ocupado', { kind: 'busy' }],
+    ['não suportada', { kind: 'unsupported' }],
+    ['erro de injeção', { kind: 'inject_error', error: 'injection_failed' }],
+  ];
+
+  it.each(withoutResume)('%s: sem botão de continuar', (_name, input) => {
+    const view = describePage(input);
+    expect(view.buttons.resume).toBe(false);
+    expect(view.resumeLabel).toBeUndefined();
+  });
+
+  it('o foco, ao sumir Cancelar ou o botão de continuar, vai para o equivalente', () => {
+    expect(focusFallback('cancel', buttons({ translate: true, resume: true }))).toBe('resume');
+    expect(focusFallback('resume', buttons({ cancel: true }))).toBe('cancel');
+    expect(focusFallback('resume', buttons({ translate: true, showOriginal: true }))).toBe(
+      'showOriginal',
+    );
+    expect(firstActionButton(buttons({ translate: true, resume: true }))).toBe('resume');
   });
 });
 
