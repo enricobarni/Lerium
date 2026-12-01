@@ -6,6 +6,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ## [Não lançado]
 
+## [0.3.0] - 2026-12-01
+
 Fase 5 — o texto que você está lendo é traduzido primeiro.
 
 ### Adicionado
@@ -24,6 +26,12 @@ Fase 5 — o texto que você está lendo é traduzido primeiro.
 ### Segurança
 
 - O indicador fica num shadow root fechado, nunca mostra texto da página e o build recusa shadow root aberto no script da página.
+
+### Conhecido
+
+- Medido no Chrome real (i5-13420H, só CPU): o primeiro trecho da tela é traduzido em 1,7 a 4,2 s, e nenhuma tarefa longa acima de 50 ms apareceu durante a rolagem. Com uma tradução por vez, depois de um salto longo o trecho visível que mais esperou levou até cerca de 30 s, e a tela é traduzida em ordem de leitura.
+- Depois de clicar em **Fechar** no indicador, ele não volta até a próxima tradução, nem para mostrar um erro; o popup continua mostrando o estado.
+- O indicador ainda não foi conferido com Dark Reader, tema escuro do sistema e leitor de tela em uso real.
 
 ## [0.2.0] - 2026-10-31
 
@@ -71,6 +79,7 @@ Esqueleto funcional e conexão com o Ollama local. A extensão ainda **não trad
 - Permissões mínimas: `storage` e acesso a `localhost:11434`/`127.0.0.1:11434`; sem content scripts nem acesso a sites.
 - Nenhum envio de dados a terceiros e nenhum log de conteúdo.
 
-[Não lançado]: https://github.com/enricobarni/Lerium/compare/v0.2.0...HEAD
+[Não lançado]: https://github.com/enricobarni/Lerium/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/enricobarni/Lerium/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/enricobarni/Lerium/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/enricobarni/Lerium/releases/tag/v0.1.0

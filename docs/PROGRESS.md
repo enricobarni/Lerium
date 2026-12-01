@@ -6,15 +6,40 @@
 ## Estado atual
 
 - **Fase:** 5 — Experiência progressiva e desempenho: **concluída com ressalvas** em 01/12/2026 (PRs #24–#28 mesclados; Gate medido no Chrome real, ver "Fase 5 — Gate" abaixo)
-- **Tarefa:** `docs/phase-5-gate` (registro do Gate); em seguida `chore/release-0.3.0`. Retomar por [HANDOFF.md](HANDOFF.md)
+- **Tarefa:** PRs #30 (`docs/phase-5-gate`) e #31 (`chore/release-0.3.0`, empilhado sobre o #30) abertos, com CI verde, aguardando o merge do responsável. Retomar por [HANDOFF.md](HANDOFF.md)
 - **Repositório:** `main` em `b37b2e3` (merge do PR #29, passagem de contexto); sem worktrees. Última validação completa de código (2068 testes e 35 E2E passando) foi a de `feat/progress-overlay`
 - **Aceite manual de `feat/viewport-priority`** (31/10/2026): `firstVisibleMs` 2–4 s e `visibleLatency` 3–5 s no Chrome real; pausa ocasional da tela com o popup avançando (ver ADR-016)
 - **Fase 4:** concluída — PRs #17–#23 mesclados; Gate cumprido (E2E de ida e volta byte a byte e aceite manual do responsável no Chrome real)
 - **Fase 3:** concluída — PRs #13–#16 mesclados; gate cumprido (18/18 execuções com o modelo real); ADR-011 aceita após conferência do model card pelo responsável
-- **Versão:** `0.2.0` (primeira que traduz páginas; ver [CHANGELOG.md](../CHANGELOG.md)). Tag `v0.2.0` em `1ed9d20`, criada pelo responsável. Versão anterior: `0.1.0`, tag `v0.1.0` em `ab06507` (validado: lint, typecheck, 398 testes, build, 8 E2E) e release [Lerium 0.1.0](https://github.com/enricobarni/Lerium/releases/tag/v0.1.0) publicadas pelo responsável. Próxima: `0.3.0` (Gate da Fase 5 registrado com ressalvas; ver `chore/release-0.3.0`)
+- **Versão:** `0.2.0` (primeira que traduz páginas; ver [CHANGELOG.md](../CHANGELOG.md)). Tag `v0.2.0` em `1ed9d20`, criada pelo responsável. Versão anterior: `0.1.0`, tag `v0.1.0` em `ab06507` (validado: lint, typecheck, 398 testes, build, 8 E2E) e release [Lerium 0.1.0](https://github.com/enricobarni/Lerium/releases/tag/v0.1.0) publicadas pelo responsável. Próxima: `0.3.0` (Gate da Fase 5 registrado com ressalvas; versionada no PR #31, ainda sem tag)
 - **Fase 2:** concluída — PRs #9 e #10 mesclados; aceite manual do responsável no Chrome estável (conexão, modelos listados, Ollama fechado)
 - **Fase 0:** concluída (PRs #1–#4)
 - **Fase 1:** concluída — PRs #5–#8 mesclados; aceite manual do popup e das opções pelo responsável (teclado, abertura da aba de opções, tema escuro)
+
+## Fase 5 — `chore/release-0.3.0`
+
+| Commit | Mensagem |
+|---|---|
+| `6a09ede` | `chore(release): versiona 0.3.0` |
+| `00d8d51` | `docs(changelog): registra a versão 0.3.0` |
+| `6fbeaec` | `docs(changelog): ajusta a redação da espera após salto longo` |
+| `b210a78` | `docs(progress): registra a versão 0.3.0` |
+| `56e8207` | `docs(progress): completa a memória medida no gate` |
+| (este commit) | `docs: registra pushes, PRs e CI da 0.3.0` |
+
+A branch sai de `docs/phase-5-gate`, e não da `main`, porque este registro depende da seção do Gate, ainda não mesclada. Ordem de merge: `docs/phase-5-gate`, depois `chore/release-0.3.0`.
+
+**O que foi feito:** `package.json`, `package-lock.json` (duas ocorrências) e `public/manifest.json` em `0.3.0` (quatro linhas; o teste do manifesto exige igualdade e `dist/manifest.json` sai com `0.3.0`); no CHANGELOG, a Fase 5 saiu de `[Não lançado]` para `[0.3.0] - 2026-12-01`, nasceu um `[Não lançado]` vazio e os links de comparação foram atualizados. A seção "Conhecido" da 0.3.0 registra os achados do Gate: espera do trecho visível mais atrasado (até cerca de 30 s) após salto longo com uma tradução por vez, o indicador que não volta depois de **Fechar** e a falta de conferência com Dark Reader, tema escuro e leitor de tela.
+
+**Revisão:** reviewer sem achados P0 ou P1; critérios E1 a E5 em PASS. Dois P3 sobre a mesma frase do CHANGELOG ("a tela inteira pode levar até cerca de 30 s"): o máximo de 30.545 ms é a espera de um trecho visível, e a explicação da tela inteira era hipótese. Aplicado em `6fbeaec`.
+
+**Validações executadas no HEAD `6fbeaec`** (código de saída conferido, um comando por vez): `npm run lint` (0), `typecheck` (0), `test` (48 arquivos, 2068/2068, 0) e `build` (`verify-dist: ok`, 0). O baseline anterior à mudança deu o mesmo resultado. O verifier devolveu os mesmos números de saída, mas sem código de saída (o Bash dele não o expôs); por isso os códigos acima foram observados pelo coordenador e **não são independentes**.
+
+**Não executado localmente:** `npm run test:e2e` (NOT_RUN: o Ollama do responsável está aberto na porta 11434, que o mock do E2E também usa) e `npm run test:manual` (opt-in, fora do CI).
+
+**CI (01/12/2026, depois do push autorizado pelo responsável):** PR #30 (Gate, run 46723857910) e PR #31 (release, run 46723895554, HEAD `56e8207`): o job "Lint, typecheck, test, build e e2e" passou nos dois (2 min 33 s e 2 min 57 s). Isso fecha o E2E, que só o CI rodou; a contagem de testes do E2E não foi lida aqui.
+
+**Pendências:** o responsável mescla o #30 e depois o #31 (merge commit, como nos anteriores) e cria a tag `v0.3.0` e o release no GitHub. A pasta `Metric images/` foi excluída por autorização do responsável, depois de os valores serem registrados na seção do Gate.
 
 ## Fase 5 — Gate (`docs/phase-5-gate`)
 
@@ -46,6 +71,17 @@ Medido em 01/12/2026 no Chrome real do responsável (Windows 11, i5-13420H, só 
 | 3, salto ao meio | blog de tradução em inglês, capítulo com 122 `<br>` e 1 `<p>` | 119/119, 0 falhas | 4.219 ms | 288.586 ms | 2 | 16 casos, mediana 13.397 ms, máximo 30.545 ms |
 
 **Memória de cada rodada:** as capturas de memória são da rodada 1. O Chrome mostrou "Extensão: Lerium" só no pico (35.300 K, JS 4.864 K); no fim e 30 s depois a linha sumiu da lista, o que é esperado, porque o service worker MV3 é encerrado por ociosidade. Não ficou confirmado se "Mostrar original" foi clicado antes da última captura, e a lista também mostrou uma extensão de tradução de terceiros em uma das capturas.
+
+**Memória da rodada 1, valores lidos das capturas** (as imagens não foram versionadas):
+
+| Momento | Aba (consumo / JS) | Extensão: Lerium | `ollama app.exe` | `ollama.exe` | CPU geral | Memória geral |
+|---|---|---|---|---|---|---|
+| Antes | 45.768 K / 7.220 K | não listada | 19,9 MB | 8,9 MB | 5% | 47% |
+| Pico | 47.968 K / 7.988 K | 35.300 K (GPU 768 K) | 19,8 MB | 12,9 MB | 52% | 59% |
+| Depois | 51.540 K / 8.244 K | não listada | 9,5 MB | 12,4 MB | 10% | 56% |
+| 30 s depois | 52.176 K / 7.988 K | não listada | 9,5 MB | 10,8 MB | 8% | 56% |
+
+A memória geral subiu 12 pontos no pico e ficou 9 acima do início depois, o que combina com o modelo carregado e mantido pelo Ollama, mas as linhas `ollama` não mostram esse consumo; por isso o item segue INCONCLUSIVO.
 
 **Ordem de tradução no capítulo com `<br>` (rodada 3):** o script registrou, a cada mudança de texto, só a posição vertical do nó. Houve 3 traduções no topo (12 a 453 px) antes do salto, feito aos 4,0 s para 3.138 px. A primeira depois do salto foi em 3.146 px, 3,7 s depois, e as seguintes desceram pela tela (3.226, 3.306, 3.346…). Nenhuma tarefa longa em 4 min 49 s.
 
@@ -837,4 +873,4 @@ Ordem de merge: `docs/product-scope` → `docs/architecture` → `docs/agent-rul
 
 ## Próxima tarefa
 
-Ver [HANDOFF.md](HANDOFF.md), seção 4. Gate da Fase 5 registrado com ressalvas; falta versionar `0.3.0` (`chore/release-0.3.0`). Depois, a Fase 6 (seleção, menus de contexto e controles), que começa com o architect planejando e a ADR-005 decidida.
+Ver [HANDOFF.md](HANDOFF.md), seção 4. Gate da Fase 5 registrado com ressalvas e `0.3.0` versionada (PRs #30 e #31, CI verde); falta o responsável mesclar (#30 e depois #31) e criar a tag `v0.3.0`. Depois, a Fase 6 (seleção, menus de contexto e controles), que começa com o architect planejando e a ADR-005 decidida.
