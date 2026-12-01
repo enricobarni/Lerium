@@ -6,7 +6,7 @@
 ## Estado atual
 
 - **Fase:** 6 — Seleção, contexto e controles: **planejada** em 01/12/2026, decisões aceitas pelo responsável (ver "Fase 6 — Planejamento" abaixo). A Fase 5 está concluída com ressalvas (Gate registrado) e publicada na `0.3.0`
-- **Tarefa:** `docs/phase-6-decisions` (ADR-005 aceita, ADR-020 e ADR-021); em seguida as branches de código da Fase 6. Retomar por [HANDOFF.md](HANDOFF.md)
+- **Tarefa:** PR #32 (`docs/phase-6-decisions`: ADR-005 aceita, ADR-020 e ADR-021) e `fix/overlay-error-after-close` (primeira branch de código da Fase 6, empilhada sobre o #32); em seguida `feat/translation-toggle`. Retomar por [HANDOFF.md](HANDOFF.md)
 - **Repositório:** `main` em `803a743` (merge do PR #31, release 0.3.0); sem worktrees. Última validação completa de código: 2068 testes (48 arquivos) com código 0 e CI verde com E2E, no PR #31
 - **Aceite manual de `feat/viewport-priority`** (31/10/2026): `firstVisibleMs` 2–4 s e `visibleLatency` 3–5 s no Chrome real; pausa ocasional da tela com o popup avançando (ver ADR-016)
 - **Fase 4:** concluída — PRs #17–#23 mesclados; Gate cumprido (E2E de ida e volta byte a byte e aceite manual do responsável no Chrome real)
@@ -63,6 +63,25 @@ Conjuntos de escrita que colidem: `feat/translation-toggle` e a ligação da sel
 **Fora da Fase 6:** cache de trechos, SPA e domínios excluídos (Fase 7), permissões opcionais por domínio, detecção automática do idioma de origem, atalho `commands`, opção para desligar o indicador, seleção em vários quadros, mudar `MAX_UNITS_IN_FLIGHT`.
 
 **Validações executadas:** esta branch altera só Markdown; `git diff --check` e lint rodados pelo coordenador (não independentes).
+
+## Fase 6 — `fix/overlay-error-after-close`
+
+| Commit | Mensagem |
+|---|---|
+| `29591b4` | `fix(content): reabre o indicador na transição para erro após fechar` |
+| (este commit) | `docs: registra a correção do indicador depois de fechar` |
+
+Primeira branch de código da Fase 6, classe T1 (D1/R1/I1). Empilhada sobre `docs/phase-6-decisions` (PR #32): o registro dela depende da seção do planejamento. Ordem de merge: #32 e depois esta.
+
+**O que foi feito** (ADR-020, decisão D8): `src/content/progress-overlay.ts` guarda o último `status` e, quando o indicador foi fechado, reabre **só na transição para `error`**. Sucesso e parcial continuam fechados; o mesmo erro repetido não reabre; um novo início continua reabrindo; um erro sem "Fechar" antes continua sem indicador (sem sessão). 11 linhas no código.
+
+**Teste alterado de propósito:** `tests/integration/progress-overlay.test.ts`, "clique confiável esconde sem cancelar…", afirmava que um `error` depois de "Fechar" ficava escondido; essa expectativa era o comportamento que a ADR-020 troca. Foi ajustada (agora cobre sucesso e parcial) e o caso do erro passou a testes próprios. Cinco testes novos: erro reabre com a mensagem do erro; erro depois de sucesso fechado reabre; fechar o erro o esconde e o mesmo erro repetido não reabre; novo início depois de reabrir por erro; erro sem "Fechar" antes segue sem indicador. Os quatro primeiros falharam antes da correção (o indicador não reabria) e o último já passava, como esperado.
+
+**Validações executadas** (código de saída conferido, um comando por vez, pelo coordenador; não independentes): baseline dos 55 testes do indicador com código 0; `npm run lint` (0), `typecheck` (0), `test` (48 arquivos, 2073/2073; eram 2068) e `build` (`verify-dist: ok`, 0).
+
+**Não executado:** `npm run test:e2e` (o Ollama do responsável ocupa a porta 11434; fica para o CI). Não foi acrescentado caso E2E novo: a regra é lógica pura do indicador, coberta em jsdom, e o E2E existente do erro (persiste e fecha) segue valendo. Revisão independente (reviewer) não foi feita: T1.
+
+**Pendências:** conferir no Chrome real, no smoke da Fase 6, que o erro reabre depois de "Fechar" (precisa de um erro real; o agente não fecha o Ollama).
 
 ## Fase 5 — `chore/release-0.3.0`
 

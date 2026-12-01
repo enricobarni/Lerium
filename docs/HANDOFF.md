@@ -159,7 +159,7 @@ e entrega do MVP).
 | Pendência | Origem | Destino |
 |---|---|---|
 | Indicador com Dark Reader, tema escuro e leitor de tela; memória do modelo no Ollama; indicador no erro | Gate da Fase 5 | Seção 4.1 (ressalvas abertas) |
-| Depois de “Fechar”, o indicador ignora tudo até um novo início, inclusive um erro posterior (`progress-overlay.ts:513`) | Gate da Fase 5 | Decidido na ADR-020; corrigir em `fix/overlay-error-after-close` |
+| Depois de “Fechar”, o indicador ignora tudo até um novo início, inclusive um erro posterior (`progress-overlay.ts:513`) | Gate da Fase 5 | Corrigido em `fix/overlay-error-after-close` (ADR-020); falta conferir no Chrome real com um erro verdadeiro |
 | Cache de segmentos repetidos (“não retraduzir o inalterado”, do plano) | Fase 5 | Adiado para as Fases 6/7, aprovado pelo responsável |
 | Interrupção com duas abas traduzindo: o semáforo é global, a interrupção só olha a própria aba | ADR-017 | Limitação aceita; rever na Fase 7 |
 | Opção para desligar o indicador | ADR-019 | P1 |

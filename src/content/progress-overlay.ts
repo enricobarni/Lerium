@@ -241,6 +241,8 @@ export function createProgressOverlay(deps: ProgressOverlayDeps): ProgressOverla
   let session = false;
   let dismissed = false;
   let lastTranslating = false;
+  /** Último `status` visto (mesmo fechado): reabre só na transição para `error`. */
+  let lastStatus: PageStateView['status'] | null = null;
   let pointerInside = false;
   let focusInside = false;
   let disposed = false;
@@ -509,7 +511,16 @@ export function createProgressOverlay(deps: ProgressOverlayDeps): ProgressOverla
         session = true;
         dismissed = false;
       }
+      // "Fechar" dispensa a mensagem, mas um erro novo é informação acionável
+      // (ADR-020): reabre na transição para `error`. Sucesso e parcial não
+      // reabrem, e o mesmo erro repetido também não. Sem "Fechar" antes, nada
+      // muda: um erro sem sessão continua sem indicador.
+      if (dismissed && state.status === 'error' && lastStatus !== 'error') {
+        session = true;
+        dismissed = false;
+      }
       lastTranslating = translating;
+      lastStatus = state.status;
       if (!session || dismissed) return;
 
       const next = describeProgress(state);
