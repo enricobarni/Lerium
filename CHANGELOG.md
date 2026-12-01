@@ -6,6 +6,10 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ## [Não lançado]
 
+### Corrigido
+
+- Se você fechar o indicador de progresso no meio da tradução e depois acontecer um erro, o indicador volta a aparecer com a mensagem do erro. Sucesso e erro repetido continuam fechados ([ADR-020](docs/DECISIONS.md)).
+
 ## [0.3.0] - 2026-12-01
 
 Fase 5 — o texto que você está lendo é traduzido primeiro.
