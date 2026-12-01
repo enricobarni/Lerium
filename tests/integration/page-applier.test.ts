@@ -836,3 +836,124 @@ describe('restore e reapply', () => {
     expect(htmlOf(document)).toBe(TRANSLATED);
   });
 });
+
+describe('isApplied (ADR-020: base do resume)', () => {
+  /** Planeja e aplica todos os segmentos com `upperCase`. */
+  function translateAll(document: Document, applier: PageApplier): void {
+    for (const segment of segmentsOf(document)) {
+      const plan = planOf(applier, segment);
+      expect(applier.apply(segment.id, resultsFor(plan, upperCase))).toEqual({ ok: true });
+    }
+  }
+
+  it('segmento aplicado: sim; o mesmo segmento ainda no original: não', () => {
+    const document = parse('<p>Hello there, traveler.</p>');
+    const applier = createPageApplier();
+    const untouched = onlySegment(document);
+    expect(applier.isApplied(untouched)).toBe(false);
+
+    translateAll(document, applier);
+    // Recoleta, como o resume faz: os nós são os mesmos, o texto agora é a tradução.
+    expect(applier.isApplied(onlySegment(document))).toBe(true);
+  });
+
+  it('segmento com vários nós (per_node): só conta quando todos os nós com letra foram aplicados', () => {
+    const document = parse('<p>Hello<!--x--> world</p>');
+    const applier = createPageApplier();
+    const plan = planOf(applier, onlySegment(document));
+    expect(plan.kind).toBe('per_node');
+    translateAll(document, applier);
+    expect(applier.isApplied(onlySegment(document))).toBe(true);
+  });
+
+  it('segmento com markup inline (markers) aplicado: sim', () => {
+    const document = parse('<p>Hello <b>bold</b> world.</p>');
+    const applier = createPageApplier();
+    translateAll(document, applier);
+    expect(applier.isApplied(onlySegment(document))).toBe(true);
+  });
+
+  it('depois de restore() o texto voltou ao original: não está aplicado', () => {
+    const document = parse('<p>Hello there, traveler.</p>');
+    const applier = createPageApplier();
+    translateAll(document, applier);
+    applier.restore();
+    expect(applier.isApplied(onlySegment(document))).toBe(false);
+    applier.reapply();
+    expect(applier.isApplied(onlySegment(document))).toBe(true);
+  });
+
+  it('nó que o site trocou depois da aplicação: não está aplicado', () => {
+    const document = parse('<p>Hello there, traveler.</p>');
+    const applier = createPageApplier();
+    translateAll(document, applier);
+    const node = textNodesOf(firstElement(document, 'p'))[0] as Text;
+    node.data = 'Texto novo do site.';
+    expect(applier.isApplied(onlySegment(document))).toBe(false);
+  });
+
+  it('nó trocado por outro nó (mesmo texto): não está aplicado', () => {
+    const document = parse('<p>Hello there, traveler.</p>');
+    const applier = createPageApplier();
+    translateAll(document, applier);
+    const paragraph = firstElement(document, 'p');
+    const old = textNodesOf(paragraph)[0] as Text;
+    // O site substitui o nó por um novo com o mesmo texto: não está no registro.
+    paragraph.replaceChild(document.createTextNode(old.data), old);
+    expect(applier.isApplied(onlySegment(document))).toBe(false);
+  });
+
+  it('nó removido do documento: não está aplicado', () => {
+    const document = parse('<p>Hello there, traveler.</p>');
+    const applier = createPageApplier();
+    translateAll(document, applier);
+    const segment = onlySegment(document);
+    segment.nodes.forEach((node) => node.remove());
+    expect(applier.isApplied(segment)).toBe(false);
+  });
+
+  it('segmento sem nó com conteúdo (só espaço ou só pontuação): não está aplicado', () => {
+    const document = parse('<p>Hello there, traveler.</p>');
+    const applier = createPageApplier();
+    translateAll(document, applier);
+    const empty: TranslationSegment = {
+      ...onlySegment(document),
+      nodes: [document.createTextNode('   ')],
+    };
+    expect(applier.isApplied(empty)).toBe(false);
+    expect(applier.isApplied({ ...empty, nodes: [] })).toBe(false);
+  });
+
+  it('um applier novo (outro registro) não reconhece o que outro aplicou', () => {
+    const document = parse('<p>Hello there, traveler.</p>');
+    translateAll(document, createPageApplier());
+    expect(createPageApplier().isApplied(onlySegment(document))).toBe(false);
+  });
+
+  it('depois de clear() o registro some: não está aplicado', () => {
+    const document = parse('<p>Hello there, traveler.</p>');
+    const applier = createPageApplier();
+    translateAll(document, applier);
+    applier.clear();
+    expect(applier.isApplied(onlySegment(document))).toBe(false);
+  });
+
+  it('não escreve no DOM nem muda o registro: restore() ainda devolve o original', () => {
+    const document = parse('<p>Hello there, traveler.</p>');
+    const before = htmlOf(document);
+    const applier = createPageApplier();
+    translateAll(document, applier);
+    const translated = htmlOf(document);
+    applier.isApplied(onlySegment(document));
+    expect(htmlOf(document)).toBe(translated);
+    applier.restore();
+    expect(htmlOf(document)).toBe(before);
+  });
+});
+
+/** Primeiro elemento com a tag, para os testes de `isApplied`. */
+function firstElement(document: Document, tag: string): Element {
+  const element = document.querySelector(tag);
+  if (element === null) throw new Error(`<${tag}> ausente`);
+  return element;
+}

@@ -130,6 +130,16 @@
  * vez só, pelo resultado final.
  * `preempted` conta as unidades interrompidas (cada interrupção emite estado).
  *
+ * Continuar (`resume`, ADR-020): só age em `cancelled` e `error`. Em vez de
+ * `restore()` + `clear()` (como o `start`), mantém o registro do applier: com
+ * `view` `original` reaplica a tradução (`reapply`), recoleta e segmenta de novo
+ * e PULA os segmentos que o applier diz já estarem aplicados (`isApplied`: um
+ * nó que o site alterou, trocou ou removeu não conta e é traduzido de novo). O
+ * resto segue o mesmo caminho do `start` (classificação, fila, zonas,
+ * interrupção, métricas). `done` já nasce com os pulados; `failed` volta a 0
+ * (o que falhou é retentado); `total` continua sendo o total de segmentos da
+ * página. Não há estado "pausado": é `cancelled`/`error` + este comando.
+ *
  * Visualização (`view`): o que o DOM mostra. Começa em `original` (nada foi
  * aplicado); `start` passa a `translation`; `showOriginal` cancela o job em
  * andamento, restaura e passa a `original`; `showTranslation` reaplica e passa
@@ -275,6 +285,12 @@ export interface JobRunnerDeps {
 
 export interface JobRunner {
   start(): void;
+  /**
+   * Continua depois de `cancelled` ou `error` (ADR-020), sem jogar fora o que
+   * já foi traduzido. Em qualquer outro estado (ou depois do `dispose`) não
+   * faz nada. Ver "Continuar" no topo do arquivo.
+   */
+  resume(): void;
   cancel(): void;
   showOriginal(): void;
   showTranslation(): void;
@@ -904,6 +920,148 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
     if (stopActive()) emit(finished({ ...state, status: 'cancelled' }));
   };
 
+  /**
+   * Corpo comum de `start` e `resume`: coleta, segmenta, classifica, planeja e
+   * abre a porta. Só difere em `skipApplied`: com ele, segmentos já aplicados
+   * não entram na fila e contam como `done`. O chamador já preparou o DOM e o
+   * registro do applier (`start`: restore + clear; `resume`: reapply se preciso).
+   */
+  const run = (skipApplied: boolean): void => {
+    const segments = segmentTextNodes(collectTextNodes(deps.root));
+    const { measureSegment } = deps;
+    const classified = classifySegments(segments, {
+      measure: (block) => deps.measure(block),
+      ...(measureSegment === undefined
+        ? {}
+        : { measureSegment: (segment: TranslationSegment) => measureSegment(segment) }),
+      viewportHeight: deps.viewportHeight(),
+    });
+    const queue = createGroupedPriorityQueue<string, QueuedUnit>(PRIORITY_CLASSES);
+    const tracked = new Map<string, TrackedSegment>();
+    const blocks = new Map<Element, Set<string>>();
+    const visibleWaiting = new Set<string>();
+    // Bloco compartilhado: 2+ segmentos não periféricos (mesma regra de
+    // `classifySegments`, contando também os que serão pulados).
+    const shared = new Map<Element, { pending: ZoneTrackedSegment[] | undefined }>();
+    const zonePerSegment =
+      deps.createVisibilityWatcher !== undefined && deps.createSegmentZoneTracker !== undefined;
+    const mainCount = new Map<Element, number>();
+    if (zonePerSegment) {
+      for (const { segment, priority } of classified) {
+        if (priority === PRIORITY_PERIPHERAL) continue;
+        mainCount.set(segment.block, (mainCount.get(segment.block) ?? 0) + 1);
+      }
+    }
+    let skipped = 0;
+    let alreadyApplied = 0;
+    for (const { segment, priority, order } of classified) {
+      if (skipApplied && applier.isApplied(segment)) {
+        // Já traduzido numa tentativa anterior: não vai à fila nem ao modelo.
+        alreadyApplied += 1;
+        continue;
+      }
+      const plan = applier.plan(segment);
+      if ('skipped' in plan) {
+        skipped += 1;
+        continue;
+      }
+      queue.push(plan.segmentId, itemsOf(createTask(plan, priority)), priority);
+      if (priority === PRIORITY_VISIBLE_MAIN) visibleWaiting.add(plan.segmentId);
+      // Periférico não é observado: a classe dele não depende da posição.
+      if (priority === PRIORITY_PERIPHERAL) continue;
+      tracked.set(plan.segmentId, {
+        block: segment.block,
+        order,
+        priority,
+        zone: 'out',
+        awaitingFirstZone: priority === PRIORITY_VISIBLE_MAIN,
+        observed: true,
+      });
+      const ids = blocks.get(segment.block);
+      if (ids === undefined) blocks.set(segment.block, new Set([plan.segmentId]));
+      else ids.add(plan.segmentId);
+      if ((mainCount.get(segment.block) ?? 0) >= 2) {
+        const entry: ZoneTrackedSegment = {
+          segmentId: plan.segmentId,
+          nodes: segment.nodes,
+          order,
+        };
+        const blockEntry = shared.get(segment.block);
+        if (blockEntry?.pending === undefined) {
+          shared.set(segment.block, { pending: [entry] });
+        } else {
+          blockEntry.pending.push(entry);
+        }
+      }
+    }
+    const base: JobState = {
+      status: 'translating',
+      view: 'translation',
+      total: segments.length,
+      done: alreadyApplied,
+      failed: 0,
+      skipped,
+      preempted: 0,
+    };
+    if (queue.size === 0) {
+      emit(finished({ ...base, status: 'translated' }));
+      return;
+    }
+
+    let port: PortLike;
+    try {
+      port = deps.connect();
+    } catch {
+      emit(finished({ ...base, status: 'error', error: INTERRUPTED }));
+      return;
+    }
+
+    const job: ActiveJob = {
+      jobId: deps.randomUUID(),
+      port,
+      queue,
+      tracked,
+      blocks,
+      watcher: undefined,
+      shared,
+      zoneTracker: undefined,
+      latencies: [],
+      window: createInFlightWindow<InFlightUnit>(maxInFlight),
+      visibleWaiting,
+      preemptible: new Map(),
+      preempted: new Set(),
+      preempt: undefined,
+      timer: undefined,
+      onMessage: (message) => handleMessage(job, message),
+      onDisconnect: () => {
+        if (active === job) fail(job, INTERRUPTED);
+      },
+    };
+    active = job;
+    port.onMessage.addListener(job.onMessage);
+    port.onDisconnect.addListener(job.onDisconnect);
+    job.timer = deps.setInterval(() => {
+      if (active !== job || job.window.size === 0) return;
+      try {
+        job.port.postMessage({ type: 'job:ping', jobId: job.jobId });
+      } catch {
+        if (active === job) fail(job, INTERRUPTED);
+      }
+    }, PING_INTERVAL_MS);
+    if (deps.createVisibilityWatcher !== undefined && blocks.size > 0) {
+      const watcher = deps.createVisibilityWatcher((changes) => handleVisibility(job, changes));
+      job.watcher = watcher;
+      for (const block of blocks.keys()) watcher.observe(block);
+      if (shared.size > 0 && deps.createSegmentZoneTracker !== undefined) {
+        job.zoneTracker = deps.createSegmentZoneTracker((changes) =>
+          applyZoneChanges(job, changes),
+        );
+      }
+    }
+    emit(base);
+    pump(job);
+  };
+
   return {
     start() {
       if (disposed) return;
@@ -911,134 +1069,21 @@ export function createJobRunner(deps: JobRunnerDeps): JobRunner {
       startedAt = readClock();
       applier.restore();
       applier.clear();
+      run(false);
+    },
 
-      const segments = segmentTextNodes(collectTextNodes(deps.root));
-      const { measureSegment } = deps;
-      const classified = classifySegments(segments, {
-        measure: (block) => deps.measure(block),
-        ...(measureSegment === undefined
-          ? {}
-          : { measureSegment: (segment: TranslationSegment) => measureSegment(segment) }),
-        viewportHeight: deps.viewportHeight(),
-      });
-      const queue = createGroupedPriorityQueue<string, QueuedUnit>(PRIORITY_CLASSES);
-      const tracked = new Map<string, TrackedSegment>();
-      const blocks = new Map<Element, Set<string>>();
-      const visibleWaiting = new Set<string>();
-      // Bloco compartilhado: 2+ segmentos não periféricos (mesma regra de
-      // `classifySegments`, contando também os que serão pulados).
-      const shared = new Map<Element, { pending: ZoneTrackedSegment[] | undefined }>();
-      const zonePerSegment =
-        deps.createVisibilityWatcher !== undefined && deps.createSegmentZoneTracker !== undefined;
-      const mainCount = new Map<Element, number>();
-      if (zonePerSegment) {
-        for (const { segment, priority } of classified) {
-          if (priority === PRIORITY_PERIPHERAL) continue;
-          mainCount.set(segment.block, (mainCount.get(segment.block) ?? 0) + 1);
-        }
-      }
-      let skipped = 0;
-      for (const { segment, priority, order } of classified) {
-        const plan = applier.plan(segment);
-        if ('skipped' in plan) {
-          skipped += 1;
-          continue;
-        }
-        queue.push(plan.segmentId, itemsOf(createTask(plan, priority)), priority);
-        if (priority === PRIORITY_VISIBLE_MAIN) visibleWaiting.add(plan.segmentId);
-        // Periférico não é observado: a classe dele não depende da posição.
-        if (priority === PRIORITY_PERIPHERAL) continue;
-        tracked.set(plan.segmentId, {
-          block: segment.block,
-          order,
-          priority,
-          zone: 'out',
-          awaitingFirstZone: priority === PRIORITY_VISIBLE_MAIN,
-          observed: true,
-        });
-        const ids = blocks.get(segment.block);
-        if (ids === undefined) blocks.set(segment.block, new Set([plan.segmentId]));
-        else ids.add(plan.segmentId);
-        if ((mainCount.get(segment.block) ?? 0) >= 2) {
-          const entry: ZoneTrackedSegment = {
-            segmentId: plan.segmentId,
-            nodes: segment.nodes,
-            order,
-          };
-          const blockEntry = shared.get(segment.block);
-          if (blockEntry?.pending === undefined) {
-            shared.set(segment.block, { pending: [entry] });
-          } else {
-            blockEntry.pending.push(entry);
-          }
-        }
-      }
-      const base: JobState = {
-        status: 'translating',
-        view: 'translation',
-        total: segments.length,
-        done: 0,
-        failed: 0,
-        skipped,
-        preempted: 0,
-      };
-      if (queue.size === 0) {
-        emit(finished({ ...base, status: 'translated' }));
-        return;
-      }
-
-      let port: PortLike;
-      try {
-        port = deps.connect();
-      } catch {
-        emit(finished({ ...base, status: 'error', error: INTERRUPTED }));
-        return;
-      }
-
-      const job: ActiveJob = {
-        jobId: deps.randomUUID(),
-        port,
-        queue,
-        tracked,
-        blocks,
-        watcher: undefined,
-        shared,
-        zoneTracker: undefined,
-        latencies: [],
-        window: createInFlightWindow<InFlightUnit>(maxInFlight),
-        visibleWaiting,
-        preemptible: new Map(),
-        preempted: new Set(),
-        preempt: undefined,
-        timer: undefined,
-        onMessage: (message) => handleMessage(job, message),
-        onDisconnect: () => {
-          if (active === job) fail(job, INTERRUPTED);
-        },
-      };
-      active = job;
-      port.onMessage.addListener(job.onMessage);
-      port.onDisconnect.addListener(job.onDisconnect);
-      job.timer = deps.setInterval(() => {
-        if (active !== job || job.window.size === 0) return;
-        try {
-          job.port.postMessage({ type: 'job:ping', jobId: job.jobId });
-        } catch {
-          if (active === job) fail(job, INTERRUPTED);
-        }
-      }, PING_INTERVAL_MS);
-      if (deps.createVisibilityWatcher !== undefined && blocks.size > 0) {
-        const watcher = deps.createVisibilityWatcher((changes) => handleVisibility(job, changes));
-        job.watcher = watcher;
-        for (const block of blocks.keys()) watcher.observe(block);
-        if (shared.size > 0 && deps.createSegmentZoneTracker !== undefined) {
-          job.zoneTracker = deps.createSegmentZoneTracker((changes) =>
-            applyZoneChanges(job, changes),
-          );
-        }
-      }
-      emit(base);
-      pump(job);
+    resume() {
+      if (disposed) return;
+      // Só depois de parar ou falhar. Em andamento, o job já é o "continuar";
+      // em `idle`/`translated` não há o que continuar (`start` recomeça).
+      if (state.status !== 'cancelled' && state.status !== 'error') return;
+      stopActive();
+      startedAt = readClock();
+      // Sem `restore()`/`clear()`: o registro do applier é o que permite pular
+      // o já traduzido e, no fim, restaurar o original byte a byte. Se o
+      // usuário estava vendo o original, a tradução volta antes de continuar.
+      if (state.view === 'original') applier.reapply();
+      run(true);
     },
 
     cancel,

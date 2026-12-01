@@ -27,6 +27,7 @@ const BUTTON_IDS: Readonly<Record<PageButton, string>> = Object.freeze({
   cancel: 'cancel',
   showOriginal: 'show-original',
   showTranslation: 'show-translation',
+  resume: 'resume',
   openOptions: 'open-options',
 });
 
@@ -123,8 +124,16 @@ export function createPopupRenderer(
     // passam a ser o botão principal.
     buttons.openOptions.classList.toggle('primary', view.highlightOptions);
     buttons.openOptions.classList.toggle('secondary', !view.highlightOptions);
-    buttons.translate.classList.toggle('primary', !view.highlightOptions);
-    buttons.translate.classList.toggle('secondary', view.highlightOptions);
+    // Com "Continuar"/"Tentar de novo" visível, ele é a ação principal: preserva
+    // o trabalho feito. "Traduzir" recomeça do zero e passa a secundário.
+    const resumePrimary = view.buttons.resume && !view.highlightOptions;
+    const translatePrimary = !view.highlightOptions && !resumePrimary;
+    buttons.resume.classList.toggle('primary', resumePrimary);
+    buttons.resume.classList.toggle('secondary', !resumePrimary);
+    buttons.translate.classList.toggle('primary', translatePrimary);
+    buttons.translate.classList.toggle('secondary', !translatePrimary);
+    // O rótulo é sempre texto fixo do view model, nunca texto da página.
+    if (view.resumeLabel !== undefined) buttons.resume.textContent = view.resumeLabel;
     moveFocus(previous, view);
 
     announce(view.announce);

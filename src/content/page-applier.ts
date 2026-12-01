@@ -116,6 +116,19 @@ export interface PageApplier {
    * pendente passa a ser o fallback, com o mesmo snapshot do `plan` original.
    */
   apply(segmentId: string, results: ReadonlyMap<string, string | null>): ApplyResult;
+  /**
+   * O segmento (recoletado) já está traduzido por este applier? Sim quando ele
+   * tem ao menos um nó com letra e todos os nós com letra estão no registro,
+   * conectados e ainda com o texto que o applier escreveu. Só consulta: não
+   * escreve no DOM nem altera o registro. É a base do `resume` (ADR-020):
+   * quem passa aqui não precisa ser traduzido de novo.
+   *
+   * Um nó que o site trocou, alterou ou removeu NÃO conta (o segmento volta a
+   * ser traduzido). Limite conhecido: uma tradução idêntica ao original (um
+   * nome próprio, por exemplo) não altera o nó, não entra no registro e por
+   * isso o segmento é traduzido de novo; custa uma chamada, não corrompe nada.
+   */
+  isApplied(segment: TranslationSegment): boolean;
   restore(): { restored: number; skipped: number };
   reapply(): { reapplied: number; skipped: number };
   /** Esquece o registro e os planos pendentes, sem escrever no DOM. */
@@ -459,6 +472,19 @@ export function createPageApplier(): PageApplier {
       }
       for (const { node, value } of built.writes) write(node, value);
       return { ok: true };
+    },
+
+    isApplied(segment) {
+      // Só nós com letra: são os que o applier traduz (um nó só de espaço,
+      // número ou pontuação nunca é escrito e não pode impedir o "sim").
+      let hasTranslatable = false;
+      for (const node of segment.nodes) {
+        if (!LETTER.test(node.data)) continue;
+        const entry = registry.get(node);
+        if (!node.isConnected || entry === undefined || node.data !== entry.applied) return false;
+        hasTranslatable = true;
+      }
+      return hasTranslatable;
     },
 
     restore() {

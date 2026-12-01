@@ -60,13 +60,19 @@ export type PageInjectResponse =
 // popup → content script
 
 export type PageCommandName =
-  'get-state' | 'start' | 'cancel' | 'show-original' | 'show-translation';
+  'get-state' | 'start' | 'resume' | 'cancel' | 'show-original' | 'show-translation';
 
 /**
  * Comando do popup ao content script. `start` deve ser precedido de
  * `page:inject` (ver `PageInjectRequest`), para que o service worker conheça
  * o documento mesmo após reiniciar. `start` com o job em andamento
  * (`translating`) não reinicia: só devolve o estado atual.
+ *
+ * `resume` (ADR-020) continua de onde parou: só age em `cancelled` e `error`;
+ * nos outros estados só devolve o estado atual. Também deve ser precedido de
+ * `page:inject`, pois abre uma porta nova com o service worker, como `start`.
+ * É um comando novo: um content script antigo (página não recarregada depois de
+ * atualizar a extensão) o recusa como comando desconhecido (`invalid_request`).
  */
 export interface PageCommand {
   type: typeof PAGE_COMMAND_MESSAGE_TYPE;
@@ -132,6 +138,7 @@ const INJECT_ERROR_KINDS: Readonly<Record<PageInjectErrorKind, true>> = Object.f
 const COMMANDS: Readonly<Record<PageCommandName, true>> = Object.freeze({
   'get-state': true,
   start: true,
+  resume: true,
   cancel: true,
   'show-original': true,
   'show-translation': true,

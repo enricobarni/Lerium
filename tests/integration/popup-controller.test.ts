@@ -425,11 +425,15 @@ describe('popup: traduzir', () => {
     expect(h.elements.buttons.openOptions.classList.contains('primary')).toBe(true);
     expect(h.elements.buttons.openOptions.classList.contains('secondary')).toBe(false);
     expect(h.elements.buttons.translate.classList.contains('secondary')).toBe(true);
+    expect(h.elements.buttons.resume.classList.contains('secondary')).toBe(true);
 
     h.respond(() => ok(pageState({ status: 'error', error: 'network' })));
     await h.controller.translate();
     expect(h.elements.buttons.openOptions.classList.contains('secondary')).toBe(true);
-    expect(h.elements.buttons.translate.classList.contains('primary')).toBe(true);
+    // Com "Tentar de novo" visível, ele é a ação principal (ADR-020); Traduzir
+    // (recomeçar do zero) fica secundário.
+    expect(h.elements.buttons.resume.classList.contains('primary')).toBe(true);
+    expect(h.elements.buttons.translate.classList.contains('secondary')).toBe(true);
   });
 });
 
@@ -795,14 +799,14 @@ describe('popup: foco', () => {
     expect(document.activeElement).toBe(buttons.showTranslation);
   });
 
-  it('Cancelar sem tradução aplicada: foco volta a Traduzir', async () => {
+  it('Cancelar sem tradução aplicada: foco vai a Continuar, não a Traduzir (que recomeça do zero)', async () => {
     const h = setUp();
     h.respond(() => ok(pageState({ status: 'translating', total: 2 })));
     await h.controller.open();
     h.elements.buttons.cancel.focus();
     h.respond(() => ok(pageState({ status: 'cancelled', total: 2 })));
     await h.controller.cancel();
-    expect(document.activeElement).toBe(h.elements.buttons.translate);
+    expect(document.activeElement).toBe(h.elements.buttons.resume);
   });
 
   it('foco levado a outro botão pelo usuário não é puxado de volta', async () => {
@@ -839,7 +843,7 @@ describe('popup: foco', () => {
     expect(document.activeElement).toBe(h.elements.buttons.openOptions);
   });
 
-  it('erro sem correção nas configurações: foco volta a Traduzir', async () => {
+  it('erro sem correção nas configurações: foco vai a "Tentar de novo"', async () => {
     const h = setUp();
     await h.controller.open();
     h.elements.buttons.translate.focus();
@@ -850,7 +854,7 @@ describe('popup: foco', () => {
     await settle();
     releaseInject({ ok: true, documentId: 'DOC-1' });
     await pending;
-    expect(document.activeElement).toBe(h.elements.buttons.translate);
+    expect(document.activeElement).toBe(h.elements.buttons.resume);
   });
 
   it('sem foco em botão, a renderização não move o foco', async () => {
@@ -858,5 +862,260 @@ describe('popup: foco', () => {
     h.respond(() => ok(pageState({ status: 'translated', total: 2, done: 2 })));
     await h.controller.open();
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('popup: continuar e tentar de novo (ADR-020)', () => {
+  const cancelled = ok(pageState({ status: 'cancelled', total: 4, done: 2 }));
+  const failed = ok(pageState({ status: 'error', error: 'network', total: 4, done: 2 }));
+  const translating = ok(pageState({ status: 'translating', total: 4, done: 2 }));
+
+  it('o HTML tem o botão, oculto de início e antes de Traduzir', () => {
+    const { buttons } = loadPopup();
+    expect(buttons.resume.type).toBe('button');
+    expect(buttons.resume.hidden).toBe(true);
+    // Mesma ordem da tela e do foco: a ação que preserva o trabalho vem primeiro.
+    expect(
+      buttons.resume.compareDocumentPosition(buttons.translate) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('cancelled: botão "Continuar" ao lado de "Traduzir"', async () => {
+    const h = setUp();
+    h.respond(() => cancelled);
+    await h.controller.open();
+    expect(visibleButtons(h.elements)).toEqual([
+      'translate',
+      'showOriginal',
+      'resume',
+      'openOptions',
+    ]);
+    expect(h.elements.buttons.resume.textContent).toBe('Continuar');
+    expect(h.elements.buttons.translate.textContent).toBe('Traduzir página');
+  });
+
+  it('error: o mesmo botão passa a "Tentar de novo"', async () => {
+    const h = setUp();
+    h.respond(() => cancelled);
+    await h.controller.open();
+    h.respond(() => failed);
+    await h.controller.translate();
+    expect(h.elements.buttons.resume.hidden).toBe(false);
+    expect(h.elements.buttons.resume.textContent).toBe('Tentar de novo');
+    expect(h.elements.buttons.translate.hidden).toBe(false);
+  });
+
+  it('o rótulo só vem de texto fixo: nunca do estado da página', async () => {
+    const h = setUp();
+    h.respond(() => ({
+      ok: true,
+      state: { ...pageState({ status: 'cancelled', total: 1 }), resumeLabel: 'SEGREDO' },
+    }));
+    await h.controller.open();
+    expect(h.elements.buttons.resume.textContent).toBe('Continuar');
+    expect(document.body.textContent).not.toContain('SEGREDO');
+  });
+
+  it.each([
+    ['Continuar', cancelled],
+    ['Tentar de novo', failed],
+  ])('"%s": inject antes de resume, e nunca start nem cancel', async (_label, before) => {
+    const h = setUp();
+    h.respond(() => before);
+    await h.controller.open();
+    h.respond((command) => (command === 'resume' ? translating : before));
+    await h.controller.resume();
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'resume:7']);
+    expect(h.elements.message.textContent).toBe('Traduzindo… 2 de 4 trechos.');
+    expect(h.intervals.active.size).toBe(1);
+  });
+
+  it('Traduzir continua enviando start (recomeçar do zero), mesmo com Continuar visível', async () => {
+    const h = setUp();
+    h.respond(() => cancelled);
+    await h.controller.open();
+    h.respond(() => translating);
+    await h.controller.translate();
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'start:7']);
+  });
+
+  it('duplo clique: um único inject e um único resume', async () => {
+    const h = setUp();
+    h.respond(() => failed);
+    await h.controller.open();
+    let release: (value: unknown) => void = () => undefined;
+    h.injectWith(() => new Promise((resolve) => (release = resolve)));
+    h.respond(() => translating);
+    const first = h.controller.resume();
+    const second = h.controller.resume();
+    release({ ok: true, documentId: 'DOC-1' });
+    await Promise.all([first, second]);
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'resume:7']);
+  });
+
+  it('mostra "preparando" durante a injeção, sem botões de ação', async () => {
+    const h = setUp();
+    h.respond(() => cancelled);
+    await h.controller.open();
+    let release: (value: unknown) => void = () => undefined;
+    h.injectWith(() => new Promise((resolve) => (release = resolve)));
+    h.respond(() => translating);
+    const pending = h.controller.resume();
+    await settle();
+    expect(h.elements.message.textContent).toBe(BUSY_MESSAGE);
+    expect(visibleButtons(h.elements)).toEqual(['openOptions']);
+    release({ ok: true, documentId: 'DOC-1' });
+    await pending;
+  });
+
+  it('inject recusado: mensagem do erro e nenhum resume enviado', async () => {
+    const h = setUp();
+    h.respond(() => failed);
+    await h.controller.open();
+    h.injectWith(async () => ({ ok: false, error: 'permission_required' }));
+    await h.controller.resume();
+    expect(h.calls).toEqual(['get-state:7', 'inject:7']);
+    expect(h.elements.buttons.openOptions.classList.contains('primary')).toBe(true);
+    expect(h.elements.buttons.resume.hidden).toBe(true);
+  });
+
+  it('sem resposta logo após injetar: falha de preparo', async () => {
+    const h = setUp();
+    h.respond(() => cancelled);
+    await h.controller.open();
+    h.respond(() => NO_RECEIVER());
+    await h.controller.resume();
+    expect(h.elements.message.textContent).toBe(PREPARE_FAILED_MESSAGE);
+  });
+
+  // Content script antigo (a página não foi recarregada desde a atualização da
+  // extensão): `page:inject` é idempotente e mantém o script velho, cujo parser
+  // não conhece "resume" e o trata como qualquer comando desconhecido, isto é,
+  // responde `invalid_request` (mesmo caminho do teste "comando desconhecido"
+  // em content-controller.test.ts). Aqui só se fixa o que o popup faz com isso;
+  // NÃO foi rodado contra um content script antigo real.
+  it('resposta invalid_request (content script antigo): pede para recarregar a página', async () => {
+    const h = setUp();
+    h.respond(() => failed);
+    await h.controller.open();
+    h.respond((command) =>
+      command === 'resume' ? { ok: false, error: 'invalid_request' } : failed,
+    );
+    await h.controller.resume();
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'resume:7']);
+    expect(h.elements.message.textContent).toBe(COMMAND_FAILED_MESSAGE);
+    expect(h.elements.message.dataset.tone).toBe('error');
+    // Traduzir segue disponível: reinjetar e recomeçar não depende do comando novo.
+    expect(visibleButtons(h.elements)).toEqual(['translate', 'openOptions']);
+    expect(h.intervals.active.size).toBe(0);
+  });
+
+  it('erro de configuração com "Tentar de novo": o foco continua em "Abrir configurações"', async () => {
+    const h = setUp();
+    h.respond(() => cancelled);
+    await h.controller.open();
+    h.elements.buttons.resume.focus();
+    let releaseInject: (value: unknown) => void = () => undefined;
+    h.injectWith(() => new Promise((resolve) => (releaseInject = resolve)));
+    h.respond(() => ok(pageState({ status: 'error', error: 'forbidden', total: 4 })));
+    const pending = h.controller.resume();
+    await settle();
+    expect(document.activeElement).toBe(h.elements.focusHolder);
+    releaseInject({ ok: true, documentId: 'DOC-1' });
+    await pending;
+    expect(h.elements.buttons.resume.hidden).toBe(false);
+    expect(document.activeElement).toBe(h.elements.buttons.openOptions);
+    expect(h.elements.buttons.openOptions.classList.contains('primary')).toBe(true);
+    expect(h.elements.buttons.resume.classList.contains('secondary')).toBe(true);
+  });
+
+  it('foco: Continuar → (título) → Cancelar → de volta a Continuar ao cancelar', async () => {
+    const h = setUp();
+    h.respond(() => cancelled);
+    await h.controller.open();
+    h.elements.buttons.resume.focus();
+    let releaseInject: (value: unknown) => void = () => undefined;
+    h.injectWith(() => new Promise((resolve) => (releaseInject = resolve)));
+    h.respond(() => translating);
+    const pending = h.controller.resume();
+    await settle();
+    expect(document.activeElement).toBe(h.elements.focusHolder);
+    releaseInject({ ok: true, documentId: 'DOC-1' });
+    await pending;
+    expect(document.activeElement).toBe(h.elements.buttons.cancel);
+
+    h.respond(() => cancelled);
+    await h.controller.cancel();
+    expect(document.activeElement).toBe(h.elements.buttons.resume);
+  });
+
+  it('o botão usa hidden (não disabled), como os demais', async () => {
+    const h = setUp();
+    await h.controller.open();
+    expect(h.elements.buttons.resume.hidden).toBe(true);
+    expect(h.elements.buttons.resume.disabled).toBe(false);
+    h.respond(() => cancelled);
+    await h.controller.cancel();
+    expect(h.elements.buttons.resume.hidden).toBe(false);
+    expect(h.elements.buttons.resume.disabled).toBe(false);
+  });
+});
+
+describe('popup: fechar o popup não comanda nada (ADR-020)', () => {
+  it('dispose() só para o polling: nenhum comando é enviado, nem cancel', async () => {
+    const h = setUp();
+    h.respond(() => ok(pageState({ status: 'translating', total: 4, done: 1 })));
+    await h.controller.open();
+    expect(h.intervals.active.size).toBe(1);
+    const before = [...h.calls];
+
+    h.controller.dispose();
+    expect(h.calls).toEqual(before);
+    expect(h.calls.some((call) => call.startsWith('cancel'))).toBe(false);
+    expect(h.intervals.active.size).toBe(0);
+    h.intervals.tick();
+    await settle();
+    expect(h.calls).toEqual(before);
+  });
+
+  it('dispose() com uma consulta pendente: nada é enviado e a resposta tardia é ignorada', async () => {
+    vi.useFakeTimers();
+    const h = setUp();
+    h.respond(() => ok(pageState({ status: 'translating', total: 4 })));
+    await h.controller.open();
+    h.respond(() => new Promise(() => undefined));
+    h.intervals.tick();
+    const before = [...h.calls];
+    h.controller.dispose();
+    await vi.advanceTimersByTimeAsync(RESPONSE_TIMEOUT_MS * 2);
+    expect(h.calls).toEqual(before);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    ['cancelled', ok(pageState({ status: 'cancelled', total: 2, done: 1 }))],
+    ['error', ok(pageState({ status: 'error', error: 'network', total: 2, done: 1 }))],
+    ['translated', ok(pageState({ status: 'translated', total: 2, done: 2 }))],
+  ])('dispose() em %s não envia nada', async (_status, state) => {
+    const h = setUp();
+    h.respond(() => state);
+    await h.controller.open();
+    const before = [...h.calls];
+    h.controller.dispose();
+    expect(h.calls).toEqual(before);
+  });
+
+  it('depois do dispose, nenhuma ação (inclusive resume) envia comando', async () => {
+    const h = setUp();
+    h.respond(() => ok(pageState({ status: 'error', error: 'network', total: 2 })));
+    await h.controller.open();
+    const before = [...h.calls];
+    h.controller.dispose();
+    await h.controller.resume();
+    await h.controller.translate();
+    await h.controller.cancel();
+    await h.controller.showOriginal();
+    await h.controller.showTranslation();
+    expect(h.calls).toEqual(before);
   });
 });

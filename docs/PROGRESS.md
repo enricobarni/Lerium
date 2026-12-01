@@ -6,7 +6,7 @@
 ## Estado atual
 
 - **Fase:** 6 — Seleção, contexto e controles: **planejada** em 01/12/2026, decisões aceitas pelo responsável (ver "Fase 6 — Planejamento" abaixo). A Fase 5 está concluída com ressalvas (Gate registrado) e publicada na `0.3.0`
-- **Tarefa:** PR #32 (`docs/phase-6-decisions`: ADR-005 aceita, ADR-020 e ADR-021) e `fix/overlay-error-after-close` (primeira branch de código da Fase 6, empilhada sobre o #32); em seguida `feat/translation-toggle`. Retomar por [HANDOFF.md](HANDOFF.md)
+- **Tarefa:** PRs empilhados da Fase 6: #32 (`docs/phase-6-decisions`: ADR-005 aceita, ADR-020 e ADR-021), #33 (`fix/overlay-error-after-close`) e `feat/translation-toggle` (`resume`: Continuar e Tentar de novo); em seguida a seleção com balão. Retomar por [HANDOFF.md](HANDOFF.md)
 - **Repositório:** `main` em `803a743` (merge do PR #31, release 0.3.0); sem worktrees. Última validação completa de código: 2068 testes (48 arquivos) com código 0 e CI verde com E2E, no PR #31
 - **Aceite manual de `feat/viewport-priority`** (31/10/2026): `firstVisibleMs` 2–4 s e `visibleLatency` 3–5 s no Chrome real; pausa ocasional da tela com o popup avançando (ver ADR-016)
 - **Fase 4:** concluída — PRs #17–#23 mesclados; Gate cumprido (E2E de ida e volta byte a byte e aceite manual do responsável no Chrome real)
@@ -82,6 +82,31 @@ Primeira branch de código da Fase 6, classe T1 (D1/R1/I1). Empilhada sobre `doc
 **Não executado:** `npm run test:e2e` (o Ollama do responsável ocupa a porta 11434; fica para o CI). Não foi acrescentado caso E2E novo: a regra é lógica pura do indicador, coberta em jsdom, e o E2E existente do erro (persiste e fecha) segue valendo. Revisão independente (reviewer) não foi feita: T1.
 
 **Pendências:** conferir no Chrome real, no smoke da Fase 6, que o erro reabre depois de "Fechar" (precisa de um erro real; o agente não fecha o Ollama).
+
+## Fase 6 — `feat/translation-toggle`
+
+| Commit | Mensagem |
+|---|---|
+| `12b25ae` | `feat(content): adiciona resume para continuar e tentar de novo` |
+| (este commit) | `docs: registra o resume da fase 6` |
+
+Segunda branch de código da Fase 6, classe T3 (D2/R1/I3: contrato compartilhado). Empilhada sobre `fix/overlay-error-after-close` (#33), que está sobre `docs/phase-6-decisions` (#32). Ordem de merge: #32, #33 e depois esta.
+
+**O que foi feito** (ADR-020, D7): comando `resume` em `src/shared/page-control.ts`, tratado em `src/content/controller.ts` e no executor (`job-runner.ts`). Só age em `cancelled` e `error`; nos demais estados devolve o estado sem fazer nada. Pula os segmentos já aplicados (`isApplied` em `page-applier.ts`: nó conectado, no registro e com o texto ainda aplicado; nó trocado, alterado ou removido pelo site é retraduzido), traduz o resto sem chamar `restore()` nem `clear()`, e se a página está em `original` reaplica antes. `done` conta os já aplicados; `failed` volta a zero. No popup, "Continuar" (em `cancelled`) e "Tentar de novo" (em `error`) enviam `resume` depois de `page:inject`; "Traduzir" continua recomeçando do zero; fechar o popup não envia comando algum. O executor foi refatorado para `start` e `resume` compartilharem o mesmo fluxo; o corpo do `start` ficou igual.
+
+**Decisão de UX do implementador, não escrita na ADR-020:** em erro ou depois de cancelar, o botão principal do popup passa a ser "Tentar de novo" ou "Continuar", e "Traduzir" fica secundário, porque a ação que preserva o trabalho já feito vem primeiro. Em erro de configuração, o destaque continua em "Abrir configurações". O reviewer concordou e não vê contradição com a ADR.
+
+**Testes existentes alterados, declarados** (todos por causa da ADR-020, avaliados pelo reviewer como legítimos): `tests/unit/popup-page-view.test.ts` (`buttons()` ganhou `resume:false` por padrão; três casos de `cancelled` esperam `resume:true`; o caso de erro esperam `resumeLabel` e `resume:true`); `tests/integration/popup-controller.test.ts` (botão primário depois de erro e o foco em dois casos passam de "Traduzir" para "Tentar de novo" e "Continuar"); `tests/integration/content-controller.test.ts` (o `fakeRunner` ganhou `resume`; a porta falsa ganhou `sentUnits` e `deliver`, mudanças aditivas). Um teste novo (`job-runner-resume.test.ts`) falhava por defeito do próprio teste: o harness enviava o código de erro `'x'`, que `parseWorkerToContent` descarta (`isUnitErrorKind`, `page-messages.ts`); trocado por `'timeout'` sem afrouxar a expectativa.
+
+**Como o trabalho andou (registro honesto):** o primeiro implementador parou no limite de 30 turnos, sem relatório, com a camada do executor feita e a interface por fazer; o coordenador mediu o estado (252 testes verdes e 1 vermelho no executor; popup e controller por implementar) e lançou um segundo implementador, que concluiu. A continuação foi tratada como parte do ciclo 0 (implementação incompleta por limite de turnos, não hipótese que falhou); nenhum ciclo de correção foi consumido. Um falso alarme de CRLF foi desfeito pelos bytes (`tr -cd '\r' | wc -c`, e não `grep -c $'\r'` dentro de laço, que contou todas as linhas).
+
+**Validações** (código de saída conferido, HEAD com as alterações): pelo coordenador, `npm run lint` (0, depois de `prettier --write` em 2 arquivos), `typecheck` (0), `test` (49 arquivos, 2144/2144; eram 2073) e `build` (`verify-dist: ok`, 0). **Verifier independente**, com `comando; echo "EXIT=$?"` autorizado no briefing: os mesmos quatro com EXIT=0 e os mesmos números; escopo de arquivos conferido; sem `innerHTML`, `console.` nem `eval(` nas linhas adicionadas; teste de "fechar o popup não comanda nada" localizado (`popup-controller.test.ts:1065`). **Reviewer independente:** sem P0 nem P1; E1 a E5 e E8 em PASS.
+
+**Achados P3 do reviewer, não corrigidos:** depois de um `resume`, `durationMs`, `firstVisibleMs`, `visibleLatency` e `preempted` contam a partir do `resume`, não do `start` original (coerente com o código, mas não é métrica acumulada); `stopActive()` no `resume` é código morto; um segmento de vários nós em que o site mudou só um nó volta a ser planejado com o texto já traduzido dos outros (uma chamada a mais, restauração continua exata); sem teste de `resume` com fila vazia (o código emite `translated` direto) nem de resultado tardio da Port antiga depois de um `resume` novo (a leitura do código indica segurança).
+
+**Não executado ou não provado:** `npm run test:e2e` (NOT_RUN, o Ollama do responsável ocupa a porta 11434; fica para o CI). **Content script antigo real:** só se simulou a resposta `invalid_request`; o comportamento com um script velho de verdade, com a injeção idempotente, não foi provado. Smoke no Chrome real de "Continuar" e "Tentar de novo" pendente.
+
+**Pendências:** smoke no Chrome real (Continuar depois de Cancelar sem retraduzir o já traduzido; Tentar de novo depois de um erro verdadeiro); decidir se as métricas devem acumular entre `start` e `resume`; a ligação da seleção ao popup (`translate-selection`) agora pode começar, porque o `resume` liberou `page-control.ts`, `controller.ts` e `popup/*`.
 
 ## Fase 5 — `chore/release-0.3.0`
 

@@ -137,12 +137,16 @@ Ordem das branches (uma tarefa coesa cada; revisão em todas, e security na de
 seleção e na de menu):
 
 1. `docs/phase-6-decisions` (este registro).
-2. Em paralelo, em worktrees isoladas: `fix/overlay-error-after-close`,
-   `feat/translation-toggle` e a parte da seleção que não toca os arquivos do
-   `resume` (Port, `selection-runner`, balão).
-3. A ligação da seleção ao popup (`translate-selection`), depois de
-   `feat/translation-toggle`: os dois tocam `page-control.ts`, `controller.ts`,
-   `popup/*` e `page-status-text.ts`.
+2. ~~`fix/overlay-error-after-close`~~ (PR #33) e ~~`feat/translation-toggle`~~
+   (`resume`): feitas, em sequência e **empilhadas** (#32, #33 e a do
+   `resume`). O trabalho foi serial, com um escritor por vez: trabalho
+   paralelo em worktrees exige autorização específica do responsável, que não
+   foi dada nesta fase.
+3. Falta a seleção, que agora pode ser feita: primeiro a parte que não toca
+   os arquivos do `resume` (Port de seleção em `page-messages.ts` e
+   `page-job.ts`, `selection-runner`, balão), depois a ligação ao popup
+   (`translate-selection` em `page-control.ts`, `controller.ts`, `popup/*` e
+   `page-status-text.ts`).
 4. `feat/context-menus`, depois da seleção. **Antes**, conferir na
    documentação do Chrome os pontos da ADR-021 (o clique no menu concede
    `activeTab`? a permissão gera aviso? `documentUrlPatterns` pede host?), e

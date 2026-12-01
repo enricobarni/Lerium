@@ -110,6 +110,14 @@ export function createContentController(deps: ContentControllerDeps): ContentCon
           // (precedido de `page:inject`) e não deve perder o progresso.
           if (runner.getState().status !== 'translating') runner.start();
           break;
+        case 'resume': {
+          // Só `cancelled` e `error` retomam (ADR-020). Nos demais estados é
+          // no-op que devolve o estado: o clique pode chegar atrasado (job já
+          // retomado pelo outro popup, ou já concluído) e não deve reiniciar nada.
+          const { status } = runner.getState();
+          if (status === 'cancelled' || status === 'error') runner.resume();
+          break;
+        }
         case 'cancel':
           runner.cancel();
           break;
