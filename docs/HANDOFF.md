@@ -4,7 +4,7 @@
 > projeto está, como o trabalho é conduzido e o que fazer em seguida. Os
 > detalhes ficam nos documentos de referência; aqui há os ponteiros.
 >
-> Atualizado em 08/11/2026, com `main` em `7ff72e4` (merge do PR #28).
+> Atualizado em 01/12/2026, com `main` em `b37b2e3` (merge do PR #29).
 
 ## 1. Onde paramos (resumo de 30 segundos)
 
@@ -14,12 +14,15 @@
   prioridade por viewport ao rolar, interrupção de tradução fora da tela,
   prioridade por trecho em capítulos com `<br>` e indicador de progresso na
   página.
-- **Falta só o Gate da Fase 5**, que depende de medições do responsável no
-  Chrome real (seção 4.1). **Nenhuma branch de código está aberta.**
-- **Estado do repositório:** só `main` local; sem worktrees de agentes;
-  2068 testes (48 arquivos) e 35 E2E passando; CI verde.
-- **Combinado na última sessão:** documentar e **não prosseguir**. A próxima
-  sessão começa pela seção 4.
+- **Gate da Fase 5 medido em 01/12/2026 e registrado com ressalvas**
+  (seção 4.1 e [PROGRESS.md](PROGRESS.md#fase-5--gate-docsphase-5-gate)).
+  Falta versionar a `0.3.0` (seção 4.2). **Nenhuma branch de código está
+  aberta.**
+- **Estado do repositório:** `main` em `b37b2e3`; sem worktrees de agentes;
+  2068 testes (48 arquivos) e 35 E2E passando na última validação completa
+  de código (`feat/progress-overlay`); CI verde.
+- **Combinado na sessão de 01/12/2026:** medir o Gate, registrá-lo com
+  ressalvas e seguir para a `0.3.0`. A próxima sessão continua pela seção 4.2.
 
 ## 2. O produto
 
@@ -86,37 +89,32 @@ Medido no hardware do responsável (i5-13420H, só CPU): 3–8 s por parágrafo;
 
 ## 4. Próximos passos, em ordem
 
-### 4.1 Responsável: medições do Gate da Fase 5 (bloqueia o resto)
+### 4.1 Gate da Fase 5: medido em 01/12/2026, com ressalvas abertas
 
-Roteiro completo em [TEST_PLAN.md](TEST_PLAN.md), seção “Roteiro para o Gate
-da Fase 5”. Resumo:
+Resultado completo em [PROGRESS.md](PROGRESS.md#fase-5--gate-docsphase-5-gate)
+e [TEST_PLAN.md](TEST_PLAN.md) (“Resultado do Gate da Fase 5”). Passaram:
+tarefas longas (0 em três rodadas), memória estável depois de terminar,
+nenhuma pausa perceptível, prioridade por trecho em capítulo com `<br>` e o
+comportamento visual do indicador. **Ficaram em aberto**, como ressalvas, e
+dependem do ambiente do responsável:
 
-1. **Memória** (Shift+Esc no Chrome): aba e “Extensão: Lerium” antes, no
-   pico, ao terminar e 30 s depois de “Mostrar original”; memória do `ollama`
-   no Gerenciador de Tarefas do Windows.
-2. **Tarefas longas**: colar o snippet do `PerformanceObserver` no console,
-   traduzir, rolar 30 s, ler `n` e `m`; repetir só rolando, sem traduzir.
-3. **Tempos**: `firstVisibleMs`, `durationMs`, `visibleLatency`, `preempted`
-   (seção “Como ler as métricas de prioridade”).
-4. **Smoke do indicador**: aparece, conta, some no sucesso, fica no erro,
-   “Fechar”; com Dark Reader (modo filtro), tema escuro e, se possível,
-   leitor de tela.
-5. **Capítulo com `<br>`** num site real: o trecho na tela é traduzido antes.
+1. **Indicador com Dark Reader (modo filtro), tema escuro do sistema e leitor
+   de tela.**
+2. **Memória do processo do modelo no Ollama:** as capturas não mostraram o
+   processo que segura o modelo; refazer pela aba Detalhes do Gerenciador do
+   Windows (ou `ollama ps`), durante a tradução.
+3. **Indicador no erro** (fica até “Fechar”): só o E2E cobre; exige fechar o
+   Ollama, o que o agente não faz.
 
-Critério proposto: nenhuma tarefa longa atribuível ao Lerium acima de 50 ms
-durante a rolagem, memória estável depois de terminar, nenhuma pausa
-perceptível.
+### 4.2 Agente: a versão 0.3.0
 
-### 4.2 Agente: registrar o Gate e a versão 0.3.0
-
-Com os números do responsável:
-
-1. Branch `docs/phase-5-gate`: resultados no PROGRESS e no TEST_PLAN; Fase 5
-   marcada como concluída. Se alguma medição falhar, abrir antes uma branch
-   `fix/...` com causa raiz investigada pelo debugger.
+1. ~~Branch `docs/phase-5-gate`~~: feita (resultados no PROGRESS e no
+   TEST_PLAN).
 2. Branch `chore/release-0.3.0`: versão em `package.json`,
    `package-lock.json` e `public/manifest.json`; mover `[Não lançado]` do
-   CHANGELOG para `[0.3.0]`; validar lint, typecheck, test, build e E2E.
+   CHANGELOG para `[0.3.0]`; validar lint, typecheck, test, build e E2E
+   (o E2E local falha se o Ollama estiver aberto na porta 11434: confiar no
+   CI, sem fechá-lo).
 3. Tag `v0.3.0` e release: **feitas pelo responsável** depois do merge.
 
 ### 4.3 Depois: Fase 6 — Seleção, contexto e controles
@@ -140,8 +138,9 @@ segurança) e a Fase 8 (validação real e entrega do MVP).
 
 | Pendência | Origem | Destino |
 |---|---|---|
-| Medições do Gate da Fase 5 e smoke do indicador | Fase 5 | Seção 4.1 |
-| Medir no Chrome real um capítulo com `<br>` | ADR-018 | Seção 4.1 |
+| Indicador com Dark Reader, tema escuro e leitor de tela; memória do modelo no Ollama; indicador no erro | Gate da Fase 5 | Seção 4.1 (ressalvas abertas) |
+| Depois de “Fechar”, o indicador ignora tudo até um novo início, inclusive um erro posterior (`progress-overlay.ts:513`) | Gate da Fase 5 | P2; decidir na Fase 6, com os controles do job |
+| Pasta `Metric images/` (capturas do Gerenciador de Tarefas) na raiz, fora do Git | Gate da Fase 5 | Mover para fora do repositório ou ignorar, com autorização |
 | Cache de segmentos repetidos (“não retraduzir o inalterado”, do plano) | Fase 5 | Adiado para as Fases 6/7, aprovado pelo responsável |
 | Interrupção com duas abas traduzindo: o semáforo é global, a interrupção só olha a própria aba | ADR-017 | Limitação aceita; rever na Fase 7 |
 | Opção para desligar o indicador | ADR-019 | P1 |
@@ -183,7 +182,9 @@ segurança) e a Fase 8 (validação real e entrega do MVP).
 - **Nunca** fechar o Ollama do responsável nem mudar o `OLLAMA_ORIGINS` dele.
 - Nunca registrar texto de página em log; nunca inventar hashes ou resultados.
 - Navegação web: skill `/browse`; **nunca** as ferramentas
-  `mcp__claude-in-chrome__*`.
+  `mcp__claude-in-chrome__*`. Exceção única e já usada: em 01/12/2026 o
+  responsável autorizou essas ferramentas só para as medições do Gate da
+  Fase 5. A regra continua valendo; qualquer novo uso pede nova autorização.
 - O responsável está aprendendo: explicar o raciocínio de cada decisão.
 
 ### Ambiente
@@ -226,6 +227,12 @@ segurança) e a Fase 8 (validação real e entrega do MVP).
   `page.bringToFront()` na fixture (ADR-019, PR #28).
 - **jsdom não tem Popover API nem layout real**: posição, top layer e CSP só
   se provam no E2E.
+- **No console do popup, `tabs.query({ lastFocusedWindow: true })` volta
+  vazio** com o DevTools aberto; use `windowType: 'normal'` (TEST_PLAN).
+- **O indicador dura 5 s e vive em shadow root fechado:** a página não lê o
+  conteúdo dele e uma captura de tela pode perder a janela; segure o ponteiro
+  sobre a pílula (pausa o timer) antes de capturar. A ação de espera da
+  automação aceita no máximo 10 s.
 - **O limite de uso pode interromper agentes no meio**: ao retomar, conferir
   `git status` e `git log` de cada checkout e worktree antes de relançar.
 

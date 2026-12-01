@@ -221,9 +221,17 @@ durante ou depois de uma tradução:
 2. No console do DevTools do popup, rode:
 
    ```js
-   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-   await chrome.tabs.sendMessage(tab.id, { type: 'page:command', command: 'get-state' }, { frameId: 0 });
+   JSON.stringify((await chrome.tabs.sendMessage(
+     (await chrome.tabs.query({ active: true, windowType: 'normal' }))[0].id,
+     { type: 'page:command', command: 'get-state' },
+     { frameId: 0 }
+   )).state)
    ```
+
+   Com o DevTools do popup aberto, `lastFocusedWindow` aponta para a janela
+   do DevTools e a consulta volta vazia (`Cannot read properties of
+   undefined (reading 'id')`); por isso o filtro é `windowType: 'normal'`.
+   Com mais de uma janela normal, confira o `id` da aba certa.
 
 3. Anote `preempted` (quantas traduções fora da tela foram interrompidas),
    `firstVisibleMs` (do início até o primeiro parágrafo visível
@@ -258,6 +266,39 @@ Com o Lerium traduzindo um capítulo longo (a fixture
 Critério proposto: nenhuma tarefa longa atribuível ao Lerium acima de 50 ms
 durante a rolagem, memória estável depois de terminar, e nenhuma pausa
 perceptível na tela.
+
+### Resultado do Gate da Fase 5 (01/12/2026)
+
+Cumprido **com ressalvas**; números completos, por rodada, em
+[PROGRESS.md](PROGRESS.md#fase-5--gate-docsphase-5-gate).
+
+| Critério | Estado |
+|---|---|
+| Tarefas longas ≤ 50 ms na rolagem | PASS (0 em três rodadas, controle em 0) |
+| Memória estável depois de terminar | PASS com ressalva (+1,2% em 30 s; a aba não voltou ao nível inicial, e a memória do modelo no Ollama ficou INCONCLUSIVA) |
+| Nenhuma pausa perceptível | PASS (relato do responsável e intervalo máximo de 3,2 s entre traduções) |
+| Capítulo com `<br>` no Chrome real | PASS |
+| Indicador, comportamento visual | PASS |
+| Indicador com Dark Reader, tema escuro e leitor de tela; indicador no erro | NOT_RUN |
+
+**Como a medição de tarefas longas e de ordem foi automatizada**, para
+repetir sem o roteiro manual (o popup continua exigindo um clique humano, e
+o Ollama do responsável não deve ser fechado):
+
+1. Abra a página numa aba à frente (aba em segundo plano limita os quadros
+   a ~1/s e invalida a medição). Conferir `document.visibilityState`.
+2. Arme na página um `PerformanceObserver` de `longtask` **sem** `buffered`
+   (para não contar a carga da página) e uma rolagem por `requestAnimationFrame`
+   de 30 s; conte os quadros (esperado ≈ 60/s).
+3. Rode antes uma rodada de **controle**, rolando sem traduzir.
+4. Para a ordem de tradução, um `MutationObserver` de `characterData` registra,
+   por mudança, o tempo e a posição vertical do nó (nunca o texto). Depois de
+   um salto de rolagem, a primeira tradução deve cair na tela.
+5. Para o indicador (shadow root fechado, ilegível por script), um monitor
+   consulta `[data-lerium-ui]` a cada 100 ms e registra presença, `popover`
+   aberto e tamanho. O texto da pílula só se vê em captura de tela, e a
+   mensagem de sucesso dura 5 s: segure o ponteiro sobre a pílula para
+   pausar o timer antes de capturar.
 
 ## Desempenho
 

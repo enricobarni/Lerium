@@ -5,16 +5,65 @@
 
 ## Estado atual
 
-- **Fase:** 5 — Experiência progressiva e desempenho: código concluído (PRs #24–#28 mesclados); **falta o Gate** (medições do responsável no Chrome real, roteiro em TEST_PLAN)
-- **Tarefa:** nenhuma em andamento; sessão encerrada em 08/11/2026 a pedido do responsável. Retomar por [HANDOFF.md](HANDOFF.md)
-- **Repositório:** `main` em `7ff72e4`; só `main` local; sem worktrees; 2068 testes e 35 E2E passando
+- **Fase:** 5 — Experiência progressiva e desempenho: **concluída com ressalvas** em 01/12/2026 (PRs #24–#28 mesclados; Gate medido no Chrome real, ver "Fase 5 — Gate" abaixo)
+- **Tarefa:** `docs/phase-5-gate` (registro do Gate); em seguida `chore/release-0.3.0`. Retomar por [HANDOFF.md](HANDOFF.md)
+- **Repositório:** `main` em `b37b2e3` (merge do PR #29, passagem de contexto); sem worktrees. Última validação completa de código (2068 testes e 35 E2E passando) foi a de `feat/progress-overlay`
 - **Aceite manual de `feat/viewport-priority`** (31/10/2026): `firstVisibleMs` 2–4 s e `visibleLatency` 3–5 s no Chrome real; pausa ocasional da tela com o popup avançando (ver ADR-016)
 - **Fase 4:** concluída — PRs #17–#23 mesclados; Gate cumprido (E2E de ida e volta byte a byte e aceite manual do responsável no Chrome real)
 - **Fase 3:** concluída — PRs #13–#16 mesclados; gate cumprido (18/18 execuções com o modelo real); ADR-011 aceita após conferência do model card pelo responsável
-- **Versão:** `0.2.0` (primeira que traduz páginas; ver [CHANGELOG.md](../CHANGELOG.md)). Tag `v0.2.0` em `1ed9d20`, criada pelo responsável. Versão anterior: `0.1.0`, tag `v0.1.0` em `ab06507` (validado: lint, typecheck, 398 testes, build, 8 E2E) e release [Lerium 0.1.0](https://github.com/enricobarni/Lerium/releases/tag/v0.1.0) publicadas pelo responsável. Próxima: `0.3.0`, depois do Gate da Fase 5
+- **Versão:** `0.2.0` (primeira que traduz páginas; ver [CHANGELOG.md](../CHANGELOG.md)). Tag `v0.2.0` em `1ed9d20`, criada pelo responsável. Versão anterior: `0.1.0`, tag `v0.1.0` em `ab06507` (validado: lint, typecheck, 398 testes, build, 8 E2E) e release [Lerium 0.1.0](https://github.com/enricobarni/Lerium/releases/tag/v0.1.0) publicadas pelo responsável. Próxima: `0.3.0` (Gate da Fase 5 registrado com ressalvas; ver `chore/release-0.3.0`)
 - **Fase 2:** concluída — PRs #9 e #10 mesclados; aceite manual do responsável no Chrome estável (conexão, modelos listados, Ollama fechado)
 - **Fase 0:** concluída (PRs #1–#4)
 - **Fase 1:** concluída — PRs #5–#8 mesclados; aceite manual do popup e das opções pelo responsável (teclado, abertura da aba de opções, tema escuro)
+
+## Fase 5 — Gate (`docs/phase-5-gate`)
+
+| Commit | Mensagem |
+|---|---|
+| (este commit) | `docs: registra o gate da fase 5` |
+
+Medido em 01/12/2026 no Chrome real do responsável (Windows 11, i5-13420H, só CPU, `translategemma:4b`, Ollama local). O responsável fez as leituras do popup e as capturas de memória; o coordenador fez as rodadas de tarefas longas, de rolagem e do indicador pela integração Claude in Chrome, por exceção autorizada pelo responsável à regra do HANDOFF, valendo só para esta medição. Nenhum texto de página foi lido ou guardado: os scripts registraram posições e tempos.
+
+**Veredito da fase:** Gate **cumprido com ressalvas**, registrado a pedido do responsável. Os critérios quantitativos do roteiro passaram; ficaram sem execução o teste do indicador com Dark Reader, tema escuro e leitor de tela, o indicador no erro e a memória do processo do modelo.
+
+| Critério (TEST_PLAN) | Estado | Evidência |
+|---|---|---|
+| Nenhuma tarefa longa acima de 50 ms na rolagem | PASS | controle sem traduzir: `n=0`, `m=0` em 30 s; com tradução: `n=0`, `m=0` na janela de rolagem e na rodada inteira; 1.802 quadros em 30 s (≈60/s) com a aba à frente |
+| Memória estável depois de terminar | PASS com ressalva | aba: 45.768 K → 47.968 K (pico) → 51.540 K (fim) → 52.176 K (30 s depois); fim → 30 s depois: +0,6 MB (+1,2%) |
+| Nenhuma pausa perceptível | PASS | relato do responsável ("nenhuma pausa vista", texto no limite traduzido em menos de 3 s); intervalo entre traduções de 1,4 a 3,2 s no capítulo com `<br>` |
+| Prioridade por trecho em capítulo com `<br>` (ADR-018) no Chrome real | PASS | após um salto para o meio, a primeira tradução caiu no topo da tela (3.146 px, alvo 3.138 px), 3,7 s depois, e seguiu descendo pela tela |
+| Indicador de progresso (comportamento visual) | PASS | ver abaixo |
+| Memória do processo do modelo (Ollama) | INCONCLUSIVO | as capturas mostram só `ollama.exe` com 8,9–12,9 MB e `ollama app.exe` com 9,5–19,9 MB, enquanto a CPU geral foi a 52%; o processo que segura o modelo não apareceu |
+| Indicador com Dark Reader, tema escuro, leitor de tela | NOT_RUN | depende do ambiente do responsável |
+| Indicador no erro (fica até "Fechar") | NOT_RUN | exigiria fechar o Ollama do responsável, vetado pelas regras; coberto pelo E2E |
+
+**Tempos do job** (`page:command get-state`, lido pelo responsável no console do popup):
+
+| Rodada | Página | Segmentos | `firstVisibleMs` | `durationMs` | `preempted` | `visibleLatency` |
+|---|---|---|---|---|---|---|
+| 1, sem rolagem | `long-chapter.html` | 49/49, 0 falhas | 1.667 ms | 137.574 ms | 0 | não se aplica |
+| 2, rolagem intercalada | `long-chapter.html` | 49/49, 0 falhas | 1.753 ms | 141.942 ms | 3 | 10 casos, mediana 10.744 ms, máximo 22.374 ms |
+| 3, salto ao meio | blog de tradução em inglês, capítulo com 122 `<br>` e 1 `<p>` | 119/119, 0 falhas | 4.219 ms | 288.586 ms | 2 | 16 casos, mediana 13.397 ms, máximo 30.545 ms |
+
+**Memória de cada rodada:** as capturas de memória são da rodada 1. O Chrome mostrou "Extensão: Lerium" só no pico (35.300 K, JS 4.864 K); no fim e 30 s depois a linha sumiu da lista, o que é esperado, porque o service worker MV3 é encerrado por ociosidade. Não ficou confirmado se "Mostrar original" foi clicado antes da última captura, e a lista também mostrou uma extensão de tradução de terceiros em uma das capturas.
+
+**Ordem de tradução no capítulo com `<br>` (rodada 3):** o script registrou, a cada mudança de texto, só a posição vertical do nó. Houve 3 traduções no topo (12 a 453 px) antes do salto, feito aos 4,0 s para 3.138 px. A primeira depois do salto foi em 3.146 px, 3,7 s depois, e as seguintes desceram pela tela (3.226, 3.306, 3.346…). Nenhuma tarefa longa em 4 min 49 s.
+
+**Indicador (fixture curta, 12 trechos):** em quatro rodadas (A a D), a pílula apareceu no canto inferior direito com "Traduzindo… x de y trechos.", barra e **Fechar** (capturas em 3, 4, 6, 8, 10 e 11 de 12); ficou na top layer (`popover` aberto); no sucesso mostrou "Página traduzida."; sumiu 5,0 s depois do sucesso; com o ponteiro em cima o timer pausou (a pílula seguia na tela mais de 20 s depois) e a remoção veio cerca de 5 s depois de tirar o ponteiro; nada sobrou na página. **Fechar** removeu a pílula sem cancelar a tradução (13 → 19 mutações, página inteira traduzida). O host é um shadow root fechado, então a página não consegue ler o conteúdo da pílula; a conferência foi por capturas e por um monitor do host.
+
+**Leitura da latência com rolagem rápida:** com uma vaga só (ADR-015), uma tela tem cerca de 12 a 14 trechos e cada um leva perto de 2,4 s; o último da tela espera os da frente, o que combina com o máximo de ~30 s. É hipótese consistente com os dados, não foi isolada por experimento. O critério do plano é "nenhuma pausa perceptível", sem limite numérico para `visibleLatency`; o primeiro trecho da tela veio em 3,7 s.
+
+**Observação para a Fase 6 (P2, não bloqueia o Gate):** depois de **Fechar**, `src/content/progress-overlay.ts` ignora toda atualização até um novo início (`if (!session || dismissed) return;`), inclusive um erro posterior. O popup continua mostrando o estado. A ADR-019 não trata esse caso; decidir quando os controles do job entrarem.
+
+**Registro de método:**
+
+- No console do popup, `tabs.query({ active: true, lastFocusedWindow: true })` voltou vazio, porque com o DevTools do popup aberto a última janela focada é a do DevTools; a consulta correta é `{ active: true, windowType: 'normal' }`.
+- Duas amostragens do texto de sucesso do indicador falharam: a mensagem só dura 5 s e as capturas caíram fora da janela (a ação de espera da ferramenta aceita no máximo 10 s). A terceira funcionou segurando o ponteiro sobre a pílula, o que pausa o timer.
+- A pasta `Metric images/` (capturas do Gerenciador de Tarefas) ficou só na máquina do responsável, fora do Git.
+
+**Validações executadas:** esta branch altera apenas Markdown (`docs/PROGRESS.md`, `docs/TEST_PLAN.md`, `docs/HANDOFF.md`); os checks de código são os da próxima branch.
+
+**Pendências:** teste do indicador com Dark Reader, tema escuro e leitor de tela; memória do processo do modelo pela aba Detalhes do Gerenciador do Windows; indicador no erro; decisão sobre o indicador depois de **Fechar** (Fase 6); `chore/release-0.3.0`.
 
 ## Fase 5 — `feat/progress-overlay`
 
@@ -788,4 +837,4 @@ Ordem de merge: `docs/product-scope` → `docs/architecture` → `docs/agent-rul
 
 ## Próxima tarefa
 
-Ver [HANDOFF.md](HANDOFF.md), seção 4. Fase 5 — Gate: o responsável executa o roteiro “Gate da Fase 5” do TEST_PLAN (memória, tarefas longas e tempos no hardware real) e o smoke do indicador; com o resultado, registrar o Gate e versionar 0.3.0.
+Ver [HANDOFF.md](HANDOFF.md), seção 4. Gate da Fase 5 registrado com ressalvas; falta versionar `0.3.0` (`chore/release-0.3.0`). Depois, a Fase 6 (seleção, menus de contexto e controles), que começa com o architect planejando e a ADR-005 decidida.
