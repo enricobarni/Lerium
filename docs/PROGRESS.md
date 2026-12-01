@@ -68,6 +68,17 @@ Medido em 01/12/2026 no Chrome real do responsável (Windows 11, i5-13420H, só 
 
 **Memória de cada rodada:** as capturas de memória são da rodada 1. O Chrome mostrou "Extensão: Lerium" só no pico (35.300 K, JS 4.864 K); no fim e 30 s depois a linha sumiu da lista, o que é esperado, porque o service worker MV3 é encerrado por ociosidade. Não ficou confirmado se "Mostrar original" foi clicado antes da última captura, e a lista também mostrou uma extensão de tradução de terceiros em uma das capturas.
 
+**Memória da rodada 1, valores lidos das capturas** (as imagens não foram versionadas):
+
+| Momento | Aba (consumo / JS) | Extensão: Lerium | `ollama app.exe` | `ollama.exe` | CPU geral | Memória geral |
+|---|---|---|---|---|---|---|
+| Antes | 45.768 K / 7.220 K | não listada | 19,9 MB | 8,9 MB | 5% | 47% |
+| Pico | 47.968 K / 7.988 K | 35.300 K (GPU 768 K) | 19,8 MB | 12,9 MB | 52% | 59% |
+| Depois | 51.540 K / 8.244 K | não listada | 9,5 MB | 12,4 MB | 10% | 56% |
+| 30 s depois | 52.176 K / 7.988 K | não listada | 9,5 MB | 10,8 MB | 8% | 56% |
+
+A memória geral subiu 12 pontos no pico e ficou 9 acima do início depois, o que combina com o modelo carregado e mantido pelo Ollama, mas as linhas `ollama` não mostram esse consumo; por isso o item segue INCONCLUSIVO.
+
 **Ordem de tradução no capítulo com `<br>` (rodada 3):** o script registrou, a cada mudança de texto, só a posição vertical do nó. Houve 3 traduções no topo (12 a 453 px) antes do salto, feito aos 4,0 s para 3.138 px. A primeira depois do salto foi em 3.146 px, 3,7 s depois, e as seguintes desceram pela tela (3.226, 3.306, 3.346…). Nenhuma tarefa longa em 4 min 49 s.
 
 **Indicador (fixture curta, 12 trechos):** em quatro rodadas (A a D), a pílula apareceu no canto inferior direito com "Traduzindo… x de y trechos.", barra e **Fechar** (capturas em 3, 4, 6, 8, 10 e 11 de 12); ficou na top layer (`popover` aberto); no sucesso mostrou "Página traduzida."; sumiu 5,0 s depois do sucesso; com o ponteiro em cima o timer pausou (a pílula seguia na tela mais de 20 s depois) e a remoção veio cerca de 5 s depois de tirar o ponteiro; nada sobrou na página. **Fechar** removeu a pílula sem cancelar a tradução (13 → 19 mutações, página inteira traduzida). O host é um shadow root fechado, então a página não consegue ler o conteúdo da pílula; a conferência foi por capturas e por um monitor do host.
