@@ -4,27 +4,29 @@
 > projeto está, como o trabalho é conduzido e o que fazer em seguida. Os
 > detalhes ficam nos documentos de referência; aqui há os ponteiros.
 >
-> Atualizado em 01/12/2026, com `main` em `b37b2e3` (merge do PR #29).
+> Atualizado em 01/12/2026, com `main` em `803a743` (merge do PR #31, release 0.3.0).
 
 ## 1. Onde paramos (resumo de 30 segundos)
 
-- **Fases 0 a 4 concluídas.** Versões `0.1.0` (tag em `ab06507`) e `0.2.0`
-  (tag em `1ed9d20`) publicadas pelo responsável.
-- **Fase 5 com todo o código mesclado** (PRs #24–#28): fila com prioridade,
-  prioridade por viewport ao rolar, interrupção de tradução fora da tela,
-  prioridade por trecho em capítulos com `<br>` e indicador de progresso na
-  página.
-- **Gate da Fase 5 medido em 01/12/2026 e registrado com ressalvas**
-  (seção 4.1 e [PROGRESS.md](PROGRESS.md#fase-5--gate-docsphase-5-gate)).
-  A `0.3.0` está versionada nos PRs #30 e #31, com CI verde, sem merge nem
-  tag (seção 4.2). **Nenhuma branch de código está aberta.**
-- **Estado do repositório:** `main` em `b37b2e3`; sem worktrees de agentes;
-  2068 testes (48 arquivos) e 35 E2E passando na última validação completa
-  de código (`feat/progress-overlay`); CI verde.
-- **Combinado na sessão de 01/12/2026:** medir o Gate, registrá-lo com
-  ressalvas e seguir para a `0.3.0`; push e PRs autorizados pelo
-  responsável, que faz o merge. A próxima sessão continua pelo item 3 da
-  seção 4.2 e, depois do merge, pela Fase 6 (seção 4.3).
+- **Fases 0 a 5 concluídas.** Versões `0.1.0` (tag em `ab06507`), `0.2.0`
+  (tag em `1ed9d20`) e `0.3.0` (tag em `803a743`, release publicado)
+  publicadas pelo responsável.
+- **Fase 5** (PRs #24–#28): fila com prioridade, prioridade por viewport ao
+  rolar, interrupção de tradução fora da tela, prioridade por trecho em
+  capítulos com `<br>` e indicador de progresso na página. **Gate medido em
+  01/12/2026 e registrado com ressalvas** (seção 4.1 e
+  [PROGRESS.md](PROGRESS.md#fase-5--gate-docsphase-5-gate)); PRs #30 e #31.
+- **Fase 6 planejada e com decisões aceitas** (01/12/2026): ver a seção 4.3 e
+  [PROGRESS.md](PROGRESS.md#fase-6--planejamento-docsphase-6-decisions). A
+  ADR-005 está **aceita** (balão na página); a ADR-020 (continuar e erro
+  depois de "Fechar") está aceita; a ADR-021 (permissão `contextMenus`) está
+  **proposta**, a confirmar na documentação do Chrome. Nenhuma linha de
+  código da Fase 6 foi escrita.
+- **Estado do repositório:** `main` em `803a743`; sem worktrees de agentes;
+  2068 testes (48 arquivos) com código 0 e CI verde com E2E no PR #31.
+- **Combinado na sessão de 01/12/2026:** medir o Gate, publicar a `0.3.0`
+  (merge, tag e release feitos pelo responsável) e planejar a Fase 6. A
+  próxima sessão começa pela seção 4.3.
 
 ## 2. O produto
 
@@ -41,10 +43,10 @@ Documentos de referência (o plano prevalece em conflito):
 | [PLAN.md](PLAN.md) | Contrato: requisitos RF01–RF07, roadmap por fases, regras de Git |
 | [SCOPE.md](SCOPE.md) | Escopo do MVP, licença da referência (não confirmada) |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Camadas e fluxo MV3 |
-| [DECISIONS.md](DECISIONS.md) | ADR-001 a ADR-019 (004 e 005 ainda propostas) |
+| [DECISIONS.md](DECISIONS.md) | ADR-001 a ADR-021 (004 parcial e 021 ainda propostas) |
 | [TEST_PLAN.md](TEST_PLAN.md) | Estratégia, smoke manual, roteiros de medição |
 | [PROGRESS.md](PROGRESS.md) | Histórico real de cada branch, com hashes e validações |
-| [../CHANGELOG.md](../CHANGELOG.md) | Mudanças por versão (`[Não lançado]` tem a Fase 5) |
+| [../CHANGELOG.md](../CHANGELOG.md) | Mudanças por versão (`[0.3.0]` tem a Fase 5; `[Não lançado]` está vazio) |
 | [../AGENTS.md](../AGENTS.md) | Regras para agentes (resumo do plano) |
 
 ## 3. Arquitetura em uma página
@@ -108,48 +110,63 @@ dependem do ambiente do responsável:
 3. **Indicador no erro** (fica até “Fechar”): só o E2E cobre; exige fechar o
    Ollama, o que o agente não faz.
 
-### 4.2 Agente: a versão 0.3.0
+### 4.2 A versão 0.3.0: concluída
 
-1. ~~Branch `docs/phase-5-gate`~~: feita, PR #30 (resultados no PROGRESS e
-   no TEST_PLAN). CI verde.
-2. ~~Branch `chore/release-0.3.0`~~: feita, PR #31, **empilhada sobre
-   `docs/phase-5-gate`** (o registro da release depende da seção do Gate).
-   Versão em `package.json`, lockfile e manifesto; CHANGELOG em `[0.3.0]`;
-   lint, typecheck, test (2068/2068) e build com código 0 localmente. O E2E
-   ficou NOT_RUN localmente (o Ollama do responsável ocupa a porta 11434) e
-   passou no CI. CI verde.
-3. **Pendente, do responsável:** mesclar o #30 e depois o #31 (merge
-   commit; o #31 só fica limpo depois do #30); criar a tag `v0.3.0` e o
-   release. Depois, o agente atualiza a `main` (ff-only) e limpa as branches
-   já integradas, com autorização e conferência por `git cherry`.
+PRs #30 e #31 mesclados, tag anotada `v0.3.0` em `803a743` e release
+publicados pelo responsável em 01/12/2026. As branches locais integradas
+foram apagadas (com autorização, depois de `git cherry` em 0).
 
-### 4.3 Depois: Fase 6 — Seleção, contexto e controles
+### 4.3 Fase 6 — Seleção, contexto e controles (planejada, decisões aceitas)
 
 Do PLAN.md: tradução de seleção pelo popup, menus de contexto (seleção e
 página), alternar tradução/original, parar, retomar, nova tentativa no erro,
-estado real e feedback claro, ações com o popup fechado. Branches previstas:
-`feat/selection-translation`, `feat/context-menus`,
-`feat/translation-toggle`. Gate: todas as entradas usam o mesmo motor;
-desativar interrompe alterações tardias; original sempre recuperável.
+estado real e feedback claro, ações com o popup fechado. Gate: todas as
+entradas usam o mesmo motor; desativar interrompe alterações tardias;
+original sempre recuperável.
 
-Antes de codificar: **o architect planeja primeiro**; a ADR-005 (UX da
-seleção) ainda está **proposta** e precisa ser decidida. Menus de contexto
-exigem a permissão `contextMenus`: mudança de manifesto, a explicar ao
-responsável e a refletir na lista do `verify-dist`.
+Plano e decisões D1 a D12 em
+[PROGRESS.md](PROGRESS.md#fase-6--planejamento-docsphase-6-decisions); as
+decisões em [DECISIONS.md](DECISIONS.md) (ADR-005, ADR-020 e ADR-021).
+Resumo: **balão na página** para a seleção (popup e menu), lida pelo content
+script e traduzida pelo **mesmo motor** por uma Port própria; **`resume`**
+(Continuar e Tentar de novo, sem retraduzir o já aplicado); o indicador
+**reabre no erro** depois de "Fechar"; **menus de contexto com a permissão
+nova `contextMenus`**.
 
-Depois vêm a Fase 7 (SPA, jobs antigos, domínios excluídos, revisão de
-segurança) e a Fase 8 (validação real e entrega do MVP).
+Ordem das branches (uma tarefa coesa cada; revisão em todas, e security na de
+seleção e na de menu):
+
+1. `docs/phase-6-decisions` (este registro).
+2. Em paralelo, em worktrees isoladas: `fix/overlay-error-after-close`,
+   `feat/translation-toggle` e a parte da seleção que não toca os arquivos do
+   `resume` (Port, `selection-runner`, balão).
+3. A ligação da seleção ao popup (`translate-selection`), depois de
+   `feat/translation-toggle`: os dois tocam `page-control.ts`, `controller.ts`,
+   `popup/*` e `page-status-text.ts`.
+4. `feat/context-menus`, depois da seleção. **Antes**, conferir na
+   documentação do Chrome os pontos da ADR-021 (o clique no menu concede
+   `activeTab`? a permissão gera aviso? `documentUrlPatterns` pede host?), e
+   explicar ao responsável a mudança de manifesto.
+5. `test/phase-6-gate`; a `0.4.0` é decisão do responsável (D10).
+
+Fora da Fase 6: cache de trechos, SPA, domínios excluídos, opção para desligar
+o indicador, botão "Copiar", botões na pílula. Depois vêm a Fase 7 (SPA, jobs
+antigos, domínios excluídos, revisão de segurança) e a Fase 8 (validação real
+e entrega do MVP).
 
 ## 5. Pendências registradas
 
 | Pendência | Origem | Destino |
 |---|---|---|
 | Indicador com Dark Reader, tema escuro e leitor de tela; memória do modelo no Ollama; indicador no erro | Gate da Fase 5 | Seção 4.1 (ressalvas abertas) |
-| Depois de “Fechar”, o indicador ignora tudo até um novo início, inclusive um erro posterior (`progress-overlay.ts:513`) | Gate da Fase 5 | P2; decidir na Fase 6, com os controles do job |
+| Depois de “Fechar”, o indicador ignora tudo até um novo início, inclusive um erro posterior (`progress-overlay.ts:513`) | Gate da Fase 5 | Decidido na ADR-020; corrigir em `fix/overlay-error-after-close` |
 | Cache de segmentos repetidos (“não retraduzir o inalterado”, do plano) | Fase 5 | Adiado para as Fases 6/7, aprovado pelo responsável |
 | Interrupção com duas abas traduzindo: o semáforo é global, a interrupção só olha a própria aba | ADR-017 | Limitação aceita; rever na Fase 7 |
 | Opção para desligar o indicador | ADR-019 | P1 |
-| ADR-004 (identidade de job/documento) e ADR-005 (UX da seleção) propostas | Fase 0 | Fases 6 e 7 |
+| ADR-004 (identidade de job/documento) com decisão só parcial; ADR-021 (`contextMenus`) proposta | Fase 0 / Fase 6 | ADR-004 na Fase 7; ADR-021 vira Aceita em `feat/context-menus` |
+| Confirmar na documentação do Chrome: clique no menu e `activeTab`, aviso de `contextMenus`, `documentUrlPatterns` | ADR-021 | Antes de `feat/context-menus` |
+| Balão da seleção: a seleção sobrevive ao clicar nele? Dark Reader, tema escuro e leitor de tela | ADR-005 | Smoke manual no Chrome real, na branch de seleção |
+| `ARCHITECTURE.md` e `SCOPE.md` ainda listam como abertas decisões já tomadas (ADR-002, ADR-003, CORS) | Revisão de 01/12/2026 | Corrigir quando alguém tocar nesses arquivos |
 | Licença da extensão de referência não confirmada | SCOPE.md | Só comportamento observável; nunca copiar código |
 | Um E2E de cancelamento levou 29,4 s uma vez, perto do limite | Fase 5 | Observar; não se repetiu |
 
@@ -251,5 +268,7 @@ segurança) e a Fase 8 (validação real e entrega do MVP).
 | 3 | #13–#16 | Parser NDJSON, prompt, chat em streaming, provider |
 | 4 | #17–#23 | Coleta, segmentação, aplicação/restauração, protocolo, injeção, tradução pelo popup, versão 0.2.0 |
 | 5 | #24–#28 | Fila com prioridade, viewport, interrupção, blocos com `<br>`, indicador |
+| 5 (Gate e release) | #29–#31 | Passagem de contexto, Gate medido no Chrome real, versão 0.3.0 |
+| 6 | — | Planejada em 01/12/2026 (ADR-005, 020 e 021); código ainda não iniciado |
 
 Detalhes, hashes e validações de cada branch: [PROGRESS.md](PROGRESS.md).

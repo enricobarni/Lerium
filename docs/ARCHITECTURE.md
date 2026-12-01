@@ -140,5 +140,5 @@ Ainda não resolvidas; não tratar como definidas até haver ADR aceita em
 - **Injeção e permissões** — `activeTab` + `scripting` após ação do usuário vs. permissões opcionais por domínio para tradução automática persistente (ADR-002).
 - **DOM com markup inline** — tradução por nó, por bloco com marcadores ou outra estratégia que não esvazie nós inline (ADR-003).
 - **Identidade de documento/job e reidratação do service worker** — qual identificador comprovado usar (`documentId`, identificador de navegação ou equivalente) e como recuperar estado após suspensão do worker (ADR-004).
-- **UX da tradução de seleção** — balão na página vs. resultado no popup, e comportamento quando o popup fecha (ADR-005).
+- ~~**UX da tradução de seleção**~~ — decidida em 01/12/2026: balão na página, independente do popup (ADR-005, aceita). A Fase 6 a implementa.
 - **CORS do Ollama** — validar se as requisições da extensão exigem configurar `OLLAMA_ORIGINS`; se exigirem, restringir à origem da extensão, nunca `*`.

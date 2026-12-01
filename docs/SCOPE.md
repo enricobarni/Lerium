@@ -48,7 +48,7 @@ Publicação na Chrome Web Store; sincronização em nuvem; contas; backend; pag
 | Política de injeção | `activeTab` + `scripting` (menor privilégio, exige ação do usuário) vs permissões opcionais por domínio (permite tradução persistente por site). Ver PLAN.md §4 e §8. | Fase 1, antes do manifesto (ADR-002). |
 | Estratégia DOM para markup inline | Tradução por nó preserva estrutura mas perde contexto; marcadores preservam contexto mas dependem do modelo respeitá-los. | Fase 4, com testes de restauração. |
 | Identificador de documento/job e reidratação | O service worker MV3 é suspenso e perde estado global; é preciso um ID comprovado e fonte de verdade fora do worker. | Fase 3/4, antes do scheduler. |
-| UX do resultado de seleção (RF02) | Balão na página independe do popup aberto; resultado no popup é mais simples, mas some ao fechar. | Fase 6. |
+| ~~UX do resultado de seleção (RF02)~~ | Decidida em 01/12/2026: balão na página, para popup e menu de contexto ([ADR-005](DECISIONS.md)). | Resolvida. |
 | Detecção de idioma de origem | Heurísticas da referência são insuficientes; detectar vs fonte explícita (padrão `en`) muda UI e prompt. | Fase 2 (configuração) / Fase 6. |
 | Estratégia de merge de PRs | Squash simplifica o histórico, mas apaga commits atômicos; merge/rebase os preserva. Ver PLAN.md §5.1. | Fase 1, ao configurar o repositório remoto e a CI. |
 
