@@ -6,12 +6,12 @@
 ## Estado atual
 
 - **Fase:** 5 — Experiência progressiva e desempenho: **concluída com ressalvas** em 01/12/2026 (PRs #24–#28 mesclados; Gate medido no Chrome real, ver "Fase 5 — Gate" abaixo)
-- **Tarefa:** `chore/release-0.3.0` pronta localmente (empilhada sobre `docs/phase-5-gate`), aguardando push, PRs e merge do responsável. Retomar por [HANDOFF.md](HANDOFF.md)
+- **Tarefa:** PRs #30 (`docs/phase-5-gate`) e #31 (`chore/release-0.3.0`, empilhado sobre o #30) abertos, com CI verde, aguardando o merge do responsável. Retomar por [HANDOFF.md](HANDOFF.md)
 - **Repositório:** `main` em `b37b2e3` (merge do PR #29, passagem de contexto); sem worktrees. Última validação completa de código (2068 testes e 35 E2E passando) foi a de `feat/progress-overlay`
 - **Aceite manual de `feat/viewport-priority`** (31/10/2026): `firstVisibleMs` 2–4 s e `visibleLatency` 3–5 s no Chrome real; pausa ocasional da tela com o popup avançando (ver ADR-016)
 - **Fase 4:** concluída — PRs #17–#23 mesclados; Gate cumprido (E2E de ida e volta byte a byte e aceite manual do responsável no Chrome real)
 - **Fase 3:** concluída — PRs #13–#16 mesclados; gate cumprido (18/18 execuções com o modelo real); ADR-011 aceita após conferência do model card pelo responsável
-- **Versão:** `0.2.0` (primeira que traduz páginas; ver [CHANGELOG.md](../CHANGELOG.md)). Tag `v0.2.0` em `1ed9d20`, criada pelo responsável. Versão anterior: `0.1.0`, tag `v0.1.0` em `ab06507` (validado: lint, typecheck, 398 testes, build, 8 E2E) e release [Lerium 0.1.0](https://github.com/enricobarni/Lerium/releases/tag/v0.1.0) publicadas pelo responsável. Próxima: `0.3.0` (Gate da Fase 5 registrado com ressalvas; versionada em `chore/release-0.3.0`, ainda sem tag)
+- **Versão:** `0.2.0` (primeira que traduz páginas; ver [CHANGELOG.md](../CHANGELOG.md)). Tag `v0.2.0` em `1ed9d20`, criada pelo responsável. Versão anterior: `0.1.0`, tag `v0.1.0` em `ab06507` (validado: lint, typecheck, 398 testes, build, 8 E2E) e release [Lerium 0.1.0](https://github.com/enricobarni/Lerium/releases/tag/v0.1.0) publicadas pelo responsável. Próxima: `0.3.0` (Gate da Fase 5 registrado com ressalvas; versionada no PR #31, ainda sem tag)
 - **Fase 2:** concluída — PRs #9 e #10 mesclados; aceite manual do responsável no Chrome estável (conexão, modelos listados, Ollama fechado)
 - **Fase 0:** concluída (PRs #1–#4)
 - **Fase 1:** concluída — PRs #5–#8 mesclados; aceite manual do popup e das opções pelo responsável (teclado, abertura da aba de opções, tema escuro)
@@ -23,7 +23,9 @@
 | `6a09ede` | `chore(release): versiona 0.3.0` |
 | `00d8d51` | `docs(changelog): registra a versão 0.3.0` |
 | `6fbeaec` | `docs(changelog): ajusta a redação da espera após salto longo` |
-| (este commit) | `docs(progress): registra a versão 0.3.0` |
+| `b210a78` | `docs(progress): registra a versão 0.3.0` |
+| `56e8207` | `docs(progress): completa a memória medida no gate` |
+| (este commit) | `docs: registra pushes, PRs e CI da 0.3.0` |
 
 A branch sai de `docs/phase-5-gate`, e não da `main`, porque este registro depende da seção do Gate, ainda não mesclada. Ordem de merge: `docs/phase-5-gate`, depois `chore/release-0.3.0`.
 
@@ -33,9 +35,11 @@ A branch sai de `docs/phase-5-gate`, e não da `main`, porque este registro depe
 
 **Validações executadas no HEAD `6fbeaec`** (código de saída conferido, um comando por vez): `npm run lint` (0), `typecheck` (0), `test` (48 arquivos, 2068/2068, 0) e `build` (`verify-dist: ok`, 0). O baseline anterior à mudança deu o mesmo resultado. O verifier devolveu os mesmos números de saída, mas sem código de saída (o Bash dele não o expôs); por isso os códigos acima foram observados pelo coordenador e **não são independentes**.
 
-**Não executado:** `npm run test:e2e` (NOT_RUN: o Ollama do responsável está aberto na porta 11434, que o mock do E2E também usa; fica para o CI) e `npm run test:manual` (opt-in, fora do CI).
+**Não executado localmente:** `npm run test:e2e` (NOT_RUN: o Ollama do responsável está aberto na porta 11434, que o mock do E2E também usa) e `npm run test:manual` (opt-in, fora do CI).
 
-**Pendências:** o responsável faz o merge do Gate e da release, e depois a tag `v0.3.0` e o release no GitHub. Esta branch não foi enviada ao remoto.
+**CI (01/12/2026, depois do push autorizado pelo responsável):** PR #30 (Gate, run 46723857910) e PR #31 (release, run 46723895554, HEAD `56e8207`): o job "Lint, typecheck, test, build e e2e" passou nos dois (2 min 33 s e 2 min 57 s). Isso fecha o E2E, que só o CI rodou; a contagem de testes do E2E não foi lida aqui.
+
+**Pendências:** o responsável mescla o #30 e depois o #31 (merge commit, como nos anteriores) e cria a tag `v0.3.0` e o release no GitHub. A pasta `Metric images/` foi excluída por autorização do responsável, depois de os valores serem registrados na seção do Gate.
 
 ## Fase 5 — Gate (`docs/phase-5-gate`)
 
@@ -869,4 +873,4 @@ Ordem de merge: `docs/product-scope` → `docs/architecture` → `docs/agent-rul
 
 ## Próxima tarefa
 
-Ver [HANDOFF.md](HANDOFF.md), seção 4. Gate da Fase 5 registrado com ressalvas e `0.3.0` versionada localmente; falta o responsável mesclar (Gate e depois release) e criar a tag `v0.3.0`. Depois, a Fase 6 (seleção, menus de contexto e controles), que começa com o architect planejando e a ADR-005 decidida.
+Ver [HANDOFF.md](HANDOFF.md), seção 4. Gate da Fase 5 registrado com ressalvas e `0.3.0` versionada (PRs #30 e #31, CI verde); falta o responsável mesclar (#30 e depois #31) e criar a tag `v0.3.0`. Depois, a Fase 6 (seleção, menus de contexto e controles), que começa com o architect planejando e a ADR-005 decidida.

@@ -16,14 +16,15 @@
   página.
 - **Gate da Fase 5 medido em 01/12/2026 e registrado com ressalvas**
   (seção 4.1 e [PROGRESS.md](PROGRESS.md#fase-5--gate-docsphase-5-gate)).
-  A `0.3.0` está versionada em branch local, sem push nem tag (seção 4.2).
-  **Nenhuma branch de código está aberta.**
+  A `0.3.0` está versionada nos PRs #30 e #31, com CI verde, sem merge nem
+  tag (seção 4.2). **Nenhuma branch de código está aberta.**
 - **Estado do repositório:** `main` em `b37b2e3`; sem worktrees de agentes;
   2068 testes (48 arquivos) e 35 E2E passando na última validação completa
   de código (`feat/progress-overlay`); CI verde.
 - **Combinado na sessão de 01/12/2026:** medir o Gate, registrá-lo com
-  ressalvas e seguir para a `0.3.0`, tudo local. A próxima sessão continua
-  pelo item 3 da seção 4.2 e, depois do merge, pela Fase 6 (seção 4.3).
+  ressalvas e seguir para a `0.3.0`; push e PRs autorizados pelo
+  responsável, que faz o merge. A próxima sessão continua pelo item 3 da
+  seção 4.2 e, depois do merge, pela Fase 6 (seção 4.3).
 
 ## 2. O produto
 
@@ -109,18 +110,18 @@ dependem do ambiente do responsável:
 
 ### 4.2 Agente: a versão 0.3.0
 
-1. ~~Branch `docs/phase-5-gate`~~: feita, local (resultados no PROGRESS e
-   no TEST_PLAN).
-2. ~~Branch `chore/release-0.3.0`~~: feita, local, **empilhada sobre
+1. ~~Branch `docs/phase-5-gate`~~: feita, PR #30 (resultados no PROGRESS e
+   no TEST_PLAN). CI verde.
+2. ~~Branch `chore/release-0.3.0`~~: feita, PR #31, **empilhada sobre
    `docs/phase-5-gate`** (o registro da release depende da seção do Gate).
    Versão em `package.json`, lockfile e manifesto; CHANGELOG em `[0.3.0]`;
-   lint, typecheck, test (2068/2068) e build com código 0. O E2E ficou
-   NOT_RUN localmente (o Ollama do responsável ocupa a porta 11434): quem o
-   prova é o CI, depois do push.
-3. **Pendente, do responsável:** autorizar o push das duas branches e a
-   abertura dos PRs; mesclar `docs/phase-5-gate` e depois
-   `chore/release-0.3.0` (o segundo PR só fica limpo depois do primeiro);
-   criar a tag `v0.3.0` e o release.
+   lint, typecheck, test (2068/2068) e build com código 0 localmente. O E2E
+   ficou NOT_RUN localmente (o Ollama do responsável ocupa a porta 11434) e
+   passou no CI. CI verde.
+3. **Pendente, do responsável:** mesclar o #30 e depois o #31 (merge
+   commit; o #31 só fica limpo depois do #30); criar a tag `v0.3.0` e o
+   release. Depois, o agente atualiza a `main` (ff-only) e limpa as branches
+   já integradas, com autorização e conferência por `git cherry`.
 
 ### 4.3 Depois: Fase 6 — Seleção, contexto e controles
 
@@ -145,7 +146,6 @@ segurança) e a Fase 8 (validação real e entrega do MVP).
 |---|---|---|
 | Indicador com Dark Reader, tema escuro e leitor de tela; memória do modelo no Ollama; indicador no erro | Gate da Fase 5 | Seção 4.1 (ressalvas abertas) |
 | Depois de “Fechar”, o indicador ignora tudo até um novo início, inclusive um erro posterior (`progress-overlay.ts:513`) | Gate da Fase 5 | P2; decidir na Fase 6, com os controles do job |
-| Pasta `Metric images/` (capturas do Gerenciador de Tarefas) na raiz, fora do Git | Gate da Fase 5 | Mover para fora do repositório ou ignorar, com autorização |
 | Cache de segmentos repetidos (“não retraduzir o inalterado”, do plano) | Fase 5 | Adiado para as Fases 6/7, aprovado pelo responsável |
 | Interrupção com duas abas traduzindo: o semáforo é global, a interrupção só olha a própria aba | ADR-017 | Limitação aceita; rever na Fase 7 |
 | Opção para desligar o indicador | ADR-019 | P1 |
