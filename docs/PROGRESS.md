@@ -5,16 +5,64 @@
 
 ## Estado atual
 
-- **Fase:** 5 — Experiência progressiva e desempenho: **concluída com ressalvas** em 01/12/2026 (PRs #24–#28 mesclados; Gate medido no Chrome real, ver "Fase 5 — Gate" abaixo)
-- **Tarefa:** PRs #30 (`docs/phase-5-gate`) e #31 (`chore/release-0.3.0`, empilhado sobre o #30) abertos, com CI verde, aguardando o merge do responsável. Retomar por [HANDOFF.md](HANDOFF.md)
-- **Repositório:** `main` em `b37b2e3` (merge do PR #29, passagem de contexto); sem worktrees. Última validação completa de código (2068 testes e 35 E2E passando) foi a de `feat/progress-overlay`
+- **Fase:** 6 — Seleção, contexto e controles: **planejada** em 01/12/2026, decisões aceitas pelo responsável (ver "Fase 6 — Planejamento" abaixo). A Fase 5 está concluída com ressalvas (Gate registrado) e publicada na `0.3.0`
+- **Tarefa:** `docs/phase-6-decisions` (ADR-005 aceita, ADR-020 e ADR-021); em seguida as branches de código da Fase 6. Retomar por [HANDOFF.md](HANDOFF.md)
+- **Repositório:** `main` em `803a743` (merge do PR #31, release 0.3.0); sem worktrees. Última validação completa de código: 2068 testes (48 arquivos) com código 0 e CI verde com E2E, no PR #31
 - **Aceite manual de `feat/viewport-priority`** (31/10/2026): `firstVisibleMs` 2–4 s e `visibleLatency` 3–5 s no Chrome real; pausa ocasional da tela com o popup avançando (ver ADR-016)
 - **Fase 4:** concluída — PRs #17–#23 mesclados; Gate cumprido (E2E de ida e volta byte a byte e aceite manual do responsável no Chrome real)
 - **Fase 3:** concluída — PRs #13–#16 mesclados; gate cumprido (18/18 execuções com o modelo real); ADR-011 aceita após conferência do model card pelo responsável
-- **Versão:** `0.2.0` (primeira que traduz páginas; ver [CHANGELOG.md](../CHANGELOG.md)). Tag `v0.2.0` em `1ed9d20`, criada pelo responsável. Versão anterior: `0.1.0`, tag `v0.1.0` em `ab06507` (validado: lint, typecheck, 398 testes, build, 8 E2E) e release [Lerium 0.1.0](https://github.com/enricobarni/Lerium/releases/tag/v0.1.0) publicadas pelo responsável. Próxima: `0.3.0` (Gate da Fase 5 registrado com ressalvas; versionada no PR #31, ainda sem tag)
+- **Versão:** `0.3.0` (Fase 5: o texto que você está lendo é traduzido primeiro; ver [CHANGELOG.md](../CHANGELOG.md)). Tag `v0.3.0` em `803a743` e release publicados pelo responsável em 01/12/2026. Versões anteriores: `0.2.0` (primeira que traduz páginas), tag `v0.2.0` em `1ed9d20`; `0.1.0`, tag `v0.1.0` em `ab06507` (validado: lint, typecheck, 398 testes, build, 8 E2E) e release [Lerium 0.1.0](https://github.com/enricobarni/Lerium/releases/tag/v0.1.0). Próxima: a decisão do responsável é ao fim da Fase 6 (D10)
 - **Fase 2:** concluída — PRs #9 e #10 mesclados; aceite manual do responsável no Chrome estável (conexão, modelos listados, Ollama fechado)
 - **Fase 0:** concluída (PRs #1–#4)
 - **Fase 1:** concluída — PRs #5–#8 mesclados; aceite manual do popup e das opções pelo responsável (teclado, abertura da aba de opções, tema escuro)
+
+## Fase 6 — Planejamento (`docs/phase-6-decisions`)
+
+| Commit | Mensagem |
+|---|---|
+| (este commit) | `docs: registra o plano e as decisões da fase 6` |
+
+Plano feito pelo architect em 01/12/2026, a partir do código real (somente leitura, sem alterações), e conferido por amostragem pelo coordenador: `start` apaga o já traduzido (`job-runner.ts:912-913`), a permissão aparece em três lugares (`public/manifest.json:32`, `tests/unit/manifest.test.ts:55`, `scripts/verify-dist.mjs:71`), há uma Port de job por aba (`page-job.ts`), o indicador ignora tudo depois de "Fechar" (`progress-overlay.ts:513`) e o popup para de consultar ao fechar (`popup/index.ts:66`). O architect **não teve acesso à documentação do Chrome**; o que depende dela está marcado como não confirmado na ADR-021. O responsável aceitou todas as recomendações do plano.
+
+**Decisões do responsável (01/12/2026):**
+
+| # | Decisão | Resultado |
+|---|---|---|
+| D1 | UX da seleção (ADR-005) | Balão na página, para popup e menu de contexto |
+| D2 | Seleção acima de 6000 caracteres | Recusar com mensagem clara, sem truncar |
+| D3 | Seleção em campo editável | Recusar |
+| D4 | Posição do balão | Canto fixo, como a pílula |
+| D5 | Itens do menu de contexto | 2: "Traduzir seleção" e "Traduzir página" |
+| D6 | Botões Parar e Continuar na pílula | Depois; popup e menu cobrem a Fase 6 |
+| D7 | "Continuar" pula o já traduzido | Sim, em `cancelled` e `error` (ADR-020) |
+| D8 | Erro reabre o indicador depois de "Fechar" | Sim, só na transição para erro (ADR-020) |
+| D9 | Permissão `contextMenus` | Aceita em princípio, ADR-021 (vira Aceita em `feat/context-menus`) |
+| D10 | Versão `0.4.0` e tag ao fim da Fase 6 | Decidir no fim, com o responsável |
+| D11 | Botão "Copiar" no balão | Fora agora (P1) |
+| D12 | Prioridade da seleção sobre unidade de página em voo | Medir antes de criar |
+
+**Branches previstas** (cada uma com revisão; a de menu e a de seleção com o agente security):
+
+| Branch | Objetivo | Depende de |
+|---|---|---|
+| `docs/phase-6-decisions` | ADR-005 aceita, ADR-020, ADR-021 (proposta), plano | |
+| `fix/overlay-error-after-close` | Erro reabre o indicador depois de "Fechar" | paralela |
+| `feat/translation-toggle` | `resume`: Continuar e Tentar de novo, botões do popup, "popup fechado, o job segue" | paralela |
+| `feat/selection-translation` | Port de seleção, `selection-runner`, balão acessível, comando `translate-selection`, botão no popup | partes paralelas; a ligação ao popup espera `feat/translation-toggle` (mesmos `page-control.ts`, `controller.ts`, `popup/*`) |
+| `feat/context-menus` | Permissão `contextMenus` nos três lugares, menus, ADR-021 aceita | `feat/selection-translation` |
+| `test/phase-6-gate` | Gate da Fase 6 e, se o responsável quiser, `chore/release-0.4.0` | todas |
+
+Conjuntos de escrita que colidem: `feat/translation-toggle` e a ligação da seleção (`src/shared/page-control.ts`, `src/content/controller.ts`, `src/popup/*`, `src/shared/page-status-text.ts`). A seleção usa `page-messages.ts` e `page-job.ts`, que o `resume` não toca. Trabalho paralelo vai em worktrees isoladas, integrado por `cherry-pick` (HANDOFF, seção 6).
+
+**Irreversibilidade:** nenhuma etapa é irreversível hoje. A permissão `contextMenus` passa a pesar só se a extensão for publicada na Chrome Web Store. O ID da extensão não muda e `OLLAMA_ORIGINS` não é tocado.
+
+**Parte que só o Chrome real do responsável exercita:** clique no menu nativo e se ele concede `activeTab`; a seleção sobreviver ao abrir o popup e ao clicar no balão; balão com Dark Reader, tema escuro e leitor de tela; aviso de permissão na atualização.
+
+**Não confirmado** (nem o architect nem o coordenador consultaram a documentação do Chrome): se clicar no item de menu concede `activeTab`; se `contextMenus` gera aviso na instalação; se `documentUrlPatterns` exige permissão de host; se o Playwright consegue acionar o menu nativo; a resposta de um content script antigo a um comando desconhecido; a cobertura atual de testes para "alterações tardias" e "popup fechado".
+
+**Fora da Fase 6:** cache de trechos, SPA e domínios excluídos (Fase 7), permissões opcionais por domínio, detecção automática do idioma de origem, atalho `commands`, opção para desligar o indicador, seleção em vários quadros, mudar `MAX_UNITS_IN_FLIGHT`.
+
+**Validações executadas:** esta branch altera só Markdown; `git diff --check` e lint rodados pelo coordenador (não independentes).
 
 ## Fase 5 — `chore/release-0.3.0`
 

@@ -198,7 +198,7 @@ necessário para a Fase 4:
 
 ## ADR-005 — UX da tradução de seleção
 
-**Status:** Proposta
+**Status:** Aceita (01/12/2026), Opção 2
 
 **Contexto.** RF02 exige traduzir a seleção pelo popup e pelo menu de
 contexto sem perder a seleção. O popup fecha ao perder o foco, o que pode
@@ -212,6 +212,67 @@ interromper a exibição do resultado.
 
 **Quando decidir.** Na Fase 6, antes de implementar seleção e menus de
 contexto.
+
+**Decisão (01/12/2026).** Opção 2: o resultado aparece num **balão na
+página**, para as duas entradas (popup e menu de contexto). Escolhida a partir
+do plano do architect, conferido no código.
+
+Por que não as outras:
+
+- **Opção 1 (resultado no popup):** o popup para de consultar o estado ao
+  fechar (`src/popup/page-actions.ts`) e uma tradução leva de 3 a 8 s por
+  parágrafo, então o resultado se perderia; e o menu de contexto não tem como
+  exibir nada no popup. Cobre mal o RF02.
+- **Opção 3 (híbrida):** duas interfaces e dois caminhos de exibição, contra o
+  Gate da Fase 6 ("todas as entradas usam o mesmo motor").
+
+Escolhas dentro da opção 2:
+
+- **Painel fixo no canto**, como a pílula do indicador (ADR-019), sem ancorar
+  na seleção: evita geometria e reposicionamento ao rolar.
+- **Mesmas técnicas da ADR-019:** shadow root fechado, top layer
+  (`popover="manual"`), estilos por `adoptedStyleSheets`, só cliques
+  confiáveis. O texto entra **só por `textContent`**, numa região
+  (`role="region"`) com nome acessível, com o resultado anunciado e o `lang`
+  do idioma de destino. Foco nunca é roubado.
+- **Esc ou "Fechar" cancelam** a tradução da seleção (a Port é desconectada).
+  O `pointerdown` no balão usa `preventDefault` para não apagar a seleção da
+  página (a testar no Chrome real).
+- **O popup só confirma:** mostra "Traduzindo a seleção… o resultado aparece na
+  página" e fecha, como já faz ao abrir as opções.
+- **A seleção é lida pelo content script** (`window.getSelection()`), nunca de
+  `info.selectionText` do menu: uma só fonte de texto, que trafega só do
+  content para o service worker, como hoje.
+- **Recusas com mensagem clara, sem truncar em silêncio:** seleção vazia,
+  dentro de campo editável (pode ser senha ou rascunho), em elemento excluído
+  pela coleta (ADR-012) e acima de `MAX_SEGMENT_CHARS` (6000). Seleção em
+  iframe ou Shadow DOM fica fora (o content só entra no frame principal).
+
+**Mesmo motor.** Uma Port própria para a seleção (`SELECTION_JOB_PORT_NAME`),
+atendida pelo mesmo `createPageJobHandler`, com o mesmo semáforo global,
+provider, prompt, limites e mensagens (`job:unit`, `job:result`, `job:fatal`);
+o job da seleção é indexado por aba **e tipo**, para que ele não derrube o job
+da página (a ADR-010 admite uma Port por aba). O resultado ganha o campo
+opcional `targetLanguage`, só para o `lang` do balão. Nada novo chama `fetch`
+nem `chatStream`: o teste do cliente único continua valendo.
+
+**Colisão com um job de página.** A seleção espera, no máximo, a unidade da
+página em voo (3 a 8 s, já medida em ~25 s num parágrafo longo, ADR-017). Dar
+prioridade à seleção no semáforo só será decidido depois de medir.
+
+**Consequências.**
+
+- É a segunda superfície que o Lerium cria na página. A página enxerga o host
+  `div[data-lerium-ui]`, o tamanho e o momento de criação, mas não o texto
+  (shadow root fechado), como já aceito na ADR-019.
+- Fica **sem confirmação** até o smoke no Chrome real: a seleção sobrevive ao
+  abrir o popup e ao clicar no balão; o balão se comporta com Dark Reader,
+  tema escuro e leitor de tela.
+- A recomendação mudaria com: exigência de balão ancorado na seleção; teste
+  mostrando que a seleção some ao interagir com o balão; parecer do agente
+  security contra a superfície na página.
+- Fora desta decisão (P1): botão "Copiar" no balão, prioridade da seleção no
+  semáforo, seleção em vários quadros.
 
 ## ADR-006 — Licença do Lerium
 
@@ -1057,3 +1118,104 @@ texto de nós existentes (ADR-014).
   quadros); na aba em primeiro plano, cada contagem aparece.
 - Os E2E de ida e volta excluem o host do snapshot; um teste dedicado
   compara a página inteira depois que o indicador some.
+
+## ADR-020 — Continuar, tentar de novo e o indicador depois de "Fechar"
+
+**Status:** Aceita (01/12/2026)
+
+**Contexto.** O RF04 pede "tentar novamente" e a Fase 6 pede parar e retomar.
+Parar, mostrar original e mostrar tradução já existem (`cancel`,
+`show-original`, `show-translation`). O que falta: hoje "Traduzir" depois de
+um erro ou de uma parada **joga fora o que já foi traduzido** e recomeça
+(`start` chama `applier.restore()` e `applier.clear()` em
+`src/content/job-runner.ts`), a 3 a 8 s por parágrafo. E, no Gate da Fase 5,
+viu-se que depois de "Fechar" o indicador ignora toda atualização até um novo
+início, inclusive um erro (`src/content/progress-overlay.ts`, `if (!session ||
+dismissed) return;`).
+
+**Decisão.**
+
+- **Novo comando `resume`**, válido nos estados `cancelled` e `error`. Não há
+  estado novo de "pausado".
+  - Se a página está em `original`, reaplica a tradução antes.
+  - Coleta e segmenta de novo; **pula** os segmentos cujos nós já estão no
+    registro do aplicador com o texto aplicado (uma pergunta nova,
+    `isApplied(segment)`); traduz o resto **sem** chamar `restore()` nem
+    `clear()`.
+  - `done` passa a contar os já aplicados; `failed` volta a zero e é retentado.
+- **Rótulos no popup:** "Tentar de novo" em `error`, "Continuar" em
+  `cancelled`. "Traduzir" continua significando recomeçar do zero.
+- **`translated` com falhas fica fora** desta fase; rever se o uso real pedir.
+- **Indicador:** "Fechar" continua sendo "dispensar esta mensagem". Um erro é
+  informação nova e acionável, então o indicador **reabre na transição para
+  `error`** (guardando o último `status`). Sucesso e parcial não reabrem; erro
+  repetido no mesmo estado não reabre; um novo `translating` (inclusive por
+  `resume`) já reabre, como hoje.
+- **Fora desta decisão:** botões Parar e Continuar na própria pílula (o popup e
+  o menu cobrem a Fase 6); opção para desligar o indicador (P1).
+
+**Consequências.**
+
+- A ADR-019 não é editada: esta a complementa no ponto do "Fechar".
+- É mudança de contrato aditiva (comando novo em `src/shared/page-control.ts`);
+  o popup já tem mensagens que pedem para recarregar a página quando não
+  consegue falar com ela (`src/shared/page-status-text.ts`). Qual resposta
+  exata um content script antigo dá a um comando desconhecido não foi
+  conferido; cobrir com um teste na branch do `resume`.
+- A cobertura de "popup fechado, o job segue, o popup reabre e mostra o
+  estado" e de "cancelar no meio não escreve depois" precisa ser confirmada ou
+  criada nos testes.
+- O caso do indicador no erro só se cobre por E2E com o mock do Ollama; o
+  agente não fecha o Ollama do responsável.
+
+## ADR-021 — Permissão `contextMenus` para os menus de contexto
+
+**Status:** Proposta. Aprovada em princípio pelo responsável em 01/12/2026;
+vira **Aceita** em `feat/context-menus`, depois de conferir na documentação do
+Chrome os pontos marcados como não confirmados abaixo.
+
+**Contexto.** O RF02 e a Fase 6 pedem menus de contexto para traduzir a
+seleção e a página. O menu nativo do Chrome só existe com a permissão
+`contextMenus`, que é a única mudança de manifesto da Fase 6. Hoje
+`permissions` é `["activeTab", "scripting", "storage"]`, fixada em três
+lugares: `public/manifest.json`, `tests/unit/manifest.test.ts` (igualdade
+exata) e `scripts/verify-dist.mjs` (`EXPECTED_PERMISSIONS`).
+
+**Decisão.**
+
+- Acrescentar `contextMenus` aos três lugares **na mesma branch**
+  (`feat/context-menus`), com revisão do agente security. `ALLOWED_KEYS` do
+  manifesto não muda. A ADR-002 (aceita) não é editada.
+- **Dois itens:** "Traduzir seleção" (contexto `selection`) e "Traduzir
+  página" (contexto `page`). Um terceiro item de alternar original e tradução
+  fica fora.
+- **Idempotência:** criar os itens em `chrome.runtime.onInstalled`, com
+  `removeAll` antes; registrar `onClicked` de forma síncrona no topo do
+  service worker. Isso não toca nas configurações (ADR-008).
+- **Mesmo motor:** o clique aciona o mesmo caminho do popup: o service worker
+  reutiliza o injetor (`createInjectHandler`, que confere URL, configurações e
+  permissão da porta) e envia `page:command` ao content com `frameId: 0`. O
+  menu não carrega texto; a seleção é lida na página (ADR-005).
+- **Falha sem popup:** distintivo e título da ação por aba
+  (`chrome.action.setBadgeText` e `setTitle`), que não exigem permissão; a
+  permissão `notifications` fica rejeitada.
+- **Rejeitada:** atalho de teclado (`commands`), que não atende o RF02 e
+  acrescenta uma chave ao manifesto.
+
+**Não confirmado (conferir na documentação do Chrome e no smoke manual antes
+de aceitar):**
+
+- se clicar num item do menu de contexto concede `activeTab` (decide se a
+  injeção funciona sem o popup);
+- se `contextMenus` gera aviso na instalação ou na atualização;
+- se `documentUrlPatterns` é só filtro do item, sem exigir permissão de host;
+- se o remetente do service worker (`sender.url`) satisfaz a confiança do
+  content script (`src/content/controller.ts`).
+
+**Consequências.**
+
+- Não concede acesso a sites; só cria itens no menu e recebe o clique.
+- Depois de uma eventual publicação na Chrome Web Store, cada permissão exige
+  justificativa e acrescentar uma que gere aviso desativa a extensão para quem
+  já instalou. Hoje não há publicação, então a decisão é reversível. O ID da
+  extensão não muda (a `key` permanece).
