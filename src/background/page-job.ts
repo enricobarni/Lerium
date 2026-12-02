@@ -4,6 +4,7 @@ import {
   MAX_OUTPUT_CHARS,
   MAX_UNITS_IN_FLIGHT,
   PAGE_JOB_PORT_NAME,
+  SELECTION_JOB_PORT_NAME,
   parseContentToWorker,
   type JobFatalErrorKind,
   type JobUnitMessage,
@@ -24,8 +25,9 @@ import type { TranslationGate } from './translation-gate';
  * um só para todo o worker: cada unidade aceita espera uma vaga antes de
  * chamar o provedor, então a espera não conta no prazo do primeiro token.
  *
- * Há no máximo um job por aba: uma nova port válida da mesma aba (recarga,
- * novo clique) derruba a anterior, que aborta as unidades (em voo ou na fila
+ * Há no máximo um job por aba e tipo (página ou seleção, ADR-005/ADR-010):
+ * uma nova port válida da mesma aba e do mesmo tipo (recarga, novo clique)
+ * derruba a anterior; o outro tipo não é afetado. A derrubada aborta as unidades (em voo ou na fila
  * do semáforo) e não posta mais nada.
  */
 
@@ -65,6 +67,16 @@ const FATAL_TRANSLATION_ERRORS: ReadonlySet<string> = new Set<JobFatalErrorKind>
 const isFatalTranslationError = (error: string): error is JobFatalErrorKind =>
   FATAL_TRANSLATION_ERRORS.has(error);
 
+/** Tipo do job: a página inteira ou a seleção (ADR-005, ADR-010). */
+type JobKind = 'page' | 'selection';
+
+/** `null` = nome de Port desconhecido (será recusada). */
+function jobKindOf(name: string): JobKind | null {
+  if (name === PAGE_JOB_PORT_NAME) return 'page';
+  if (name === SELECTION_JOB_PORT_NAME) return 'selection';
+  return null;
+}
+
 function isHttpUrl(url: unknown): boolean {
   if (typeof url !== 'string') return false;
   try {
@@ -86,7 +98,8 @@ function isHttpUrl(url: unknown): boolean {
  * não é confiável.
  */
 function trustedTabId(port: PortLike, deps: PageJobDeps): number | null {
-  if (port.name !== PAGE_JOB_PORT_NAME) return null;
+  // Os dois tipos de Port passam exatamente pela mesma verificação abaixo.
+  if (jobKindOf(port.name) === null) return null;
   const sender: PortSenderLike | undefined = port.sender;
   if (!sender || sender.id !== deps.runtimeId) return null;
   const tabId = sender.tab?.id;
@@ -117,17 +130,23 @@ export function createPageJobHandler(deps: PageJobDeps): (port: PortLike) => voi
     throw new RangeError(`limite inválido de unidades por port: ${String(maxUnits)}`);
   }
   const { gate } = deps;
-  /** Job ativo de cada aba; `stop` encerra sem postar mais nada. */
-  const jobsByTab = new Map<number, { port: PortLike; stop: () => void }>();
+  /**
+   * Job ativo de cada aba E tipo; `stop` encerra sem postar mais nada. A
+   * chave inclui o tipo para que a seleção não derrube o job da página (e
+   * vice-versa), mantendo uma Port por aba e tipo (ADR-010).
+   */
+  const jobsByTab = new Map<string, { port: PortLike; stop: () => void }>();
 
   return (port) => {
     const tabId = trustedTabId(port, deps);
-    if (tabId === null) {
+    const kind = jobKindOf(port.name);
+    if (tabId === null || kind === null) {
       safeDisconnect(port);
       return;
     }
+    const jobKey = `${String(tabId)}:${kind}`;
 
-    const previous = jobsByTab.get(tabId);
+    const previous = jobsByTab.get(jobKey);
     if (previous !== undefined) {
       // `disconnect()` não dispara o onDisconnect local: encerra à mão.
       previous.stop();
@@ -164,7 +183,7 @@ export function createPageJobHandler(deps: PageJobDeps): (port: PortLike) => voi
       port.onMessage.removeListener(onMessage);
       port.onDisconnect.removeListener(onDisconnect);
       // Só remove o registro se ainda for desta port (pode ter sido trocada).
-      if (jobsByTab.get(tabId)?.port === port) jobsByTab.delete(tabId);
+      if (jobsByTab.get(jobKey)?.port === port) jobsByTab.delete(jobKey);
     };
 
     const fatal = (id: string, error: JobFatalErrorKind): void => {
@@ -262,7 +281,17 @@ export function createPageJobHandler(deps: PageJobDeps): (port: PortLike) => voi
           });
           return;
         }
-        post({ type: 'job:result', jobId: id, unitId: unit.unitId, ok: true, text: result.text });
+        // Só a seleção informa o idioma de destino (usado no `lang` do balão);
+        // vem do snapshot desta Port, o mesmo que o provedor usou. O resultado
+        // da página fica idêntico ao de antes (sem o campo).
+        post({
+          type: 'job:result',
+          jobId: id,
+          unitId: unit.unitId,
+          ok: true,
+          text: result.text,
+          ...(kind === 'selection' ? { targetLanguage: state.settings.targetLanguage } : {}),
+        });
         return;
       }
 
@@ -360,7 +389,7 @@ export function createPageJobHandler(deps: PageJobDeps): (port: PortLike) => voi
       teardown();
     }
 
-    jobsByTab.set(tabId, { port, stop: teardown });
+    jobsByTab.set(jobKey, { port, stop: teardown });
     port.onMessage.addListener(onMessage);
     port.onDisconnect.addListener(onDisconnect);
   };

@@ -13,6 +13,7 @@ import { installOnce } from './install-once';
 import { createJobRunner } from './job-runner';
 import { createProgressOverlay } from './progress-overlay';
 import { createSegmentZoneTracker } from './segment-zone-tracker';
+import { createSelectionFeature } from './selection-wiring';
 import { createVisibilityWatcher } from './visibility-watcher';
 import type { ZoneRect } from './zone-rect';
 
@@ -92,10 +93,28 @@ installOnce(globalThis, INSTALL_KEY, () => {
     onState: createOverlayStateListener(overlay),
   });
 
+  // Tradução da seleção (ADR-005): criada UMA vez aqui dentro do `installOnce`,
+  // então a reinjeção não duplica runner nem balão. Port própria, separada da
+  // do job de página, por isso funciona com a página sendo traduzida.
+  const selection = createSelectionFeature({
+    doc: document,
+    getSelection: () => document.getSelection(),
+    getActiveElement: () => document.activeElement,
+    connect: (name) => chrome.runtime.connect({ name }),
+    randomUUID: () => crypto.randomUUID(),
+    setInterval: (fn, ms) => setInterval(fn, ms),
+    clearInterval: (id) => clearInterval(id as number),
+    setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+    clearTimeout: (id) => window.clearTimeout(id as number),
+    requestFrame: (cb) => window.requestAnimationFrame(() => cb()),
+    cancelFrame: (id) => window.cancelAnimationFrame(id as number),
+  });
+
   const controller = createContentController({
     runner,
     runtimeId: chrome.runtime.id,
     extensionOrigin: chrome.runtime.getURL(''),
+    selection,
   });
 
   chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
@@ -112,7 +131,10 @@ installOnce(globalThis, INSTALL_KEY, () => {
     handlePageHide(event, {
       onPageHide(persisted) {
         controller.onPageHide(persisted);
-        if (!persisted) overlay.dispose();
+        if (!persisted) {
+          overlay.dispose();
+          selection.dispose();
+        }
       },
     }),
   );

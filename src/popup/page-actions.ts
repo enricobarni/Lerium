@@ -2,6 +2,8 @@ import {
   parsePageCommandResponse,
   parsePageInjectResponse,
   type PageCommandName,
+  type PageCommandResponse,
+  type SelectionAckRefusalReason,
 } from '../shared/page-control';
 import { describePage, type PageViewInput, type PageViewModel } from './page-view';
 
@@ -23,6 +25,12 @@ export const RESPONSE_TIMEOUT_MS = 10_000;
 /** Resultado de uma espera que estourou o prazo. */
 const TIMED_OUT: unique symbol = Symbol('timed-out');
 
+/** O envio foi rejeitado: não há content script na aba. */
+const NO_RECEIVER: unique symbol = Symbol('no-receiver');
+
+/** A injeção deu certo, mas o content script não respondeu: a preparação falhou. */
+const PREPARE_FAILED = { kind: 'inject_error', error: 'injection_failed' } as const;
+
 export interface ActiveTab {
   id: number;
   url?: string;
@@ -41,6 +49,12 @@ export interface PopupDeps {
   setTimeout(fn: () => void, ms: number): unknown;
   clearTimeout(id: unknown): void;
   render(view: PageViewModel): void;
+  /**
+   * O content script aceitou a seleção (`started`): o resultado aparece no
+   * balão da página, então o popup se fecha. `window.close()` fica em
+   * `index.ts` para este módulo continuar sem DOM nem `chrome`.
+   */
+  onSelectionStarted(): void;
 }
 
 export interface PopupController {
@@ -51,6 +65,8 @@ export interface PopupController {
   cancel(): Promise<void>;
   showOriginal(): Promise<void>;
   showTranslation(): Promise<void>;
+  /** "Traduzir seleção": injeta e envia `translate-selection`; fecha o popup se `started`. */
+  translateSelection(): Promise<void>;
   /** Popup fechando: para o polling e ignora respostas pendentes. */
   dispose(): void;
 }
@@ -78,6 +94,8 @@ export function createPopupController(deps: PopupDeps): PopupController {
   let pollInFlight = false;
   /** Cada ação invalida consultas anteriores ainda pendentes. */
   let generation = 0;
+  /** Motivo da última recusa de "Traduzir seleção", enquanto o aviso vale. */
+  let refusal: SelectionAckRefusalReason | null = null;
   /** Prazos em andamento; o `dispose` limpa os que sobrarem. */
   const deadlines = new Set<unknown>();
 
@@ -125,26 +143,44 @@ export function createPopupController(deps: PopupDeps): PopupController {
 
   function show(input: PageViewInput): void {
     if (disposed) return;
-    deps.render(describePage(input));
+    // O aviso de recusa acompanha o estado enquanto vale: o polling não o
+    // apaga (a mensagem seguiria trocando e o leitor de tela releria o aviso).
+    const shown: PageViewInput =
+      input.kind === 'state' && refusal !== null ? { ...input, selectionRefusal: refusal } : input;
+    deps.render(describePage(shown));
     const translating = input.kind === 'state' && input.state.status === 'translating';
     if (!translating) stopPolling();
     else if (polling === null) polling = deps.setInterval(poll, POLL_INTERVAL_MS);
   }
 
-  /** Envia o comando e converte a resposta (ou a falta dela) em entrada da view. */
-  async function runCommand(id: number, command: PageCommandName): Promise<PageViewInput> {
+  /**
+   * Envia o comando e valida a resposta com o parser do contrato. Devolve a
+   * resposta OK, `NO_RECEIVER` (rejeição: não há content script) ou `null`
+   * (há quem responda, mas a resposta não serve ou não veio no prazo).
+   */
+  async function exchange(
+    id: number,
+    command: PageCommandName,
+  ): Promise<Extract<PageCommandResponse, { ok: true }> | typeof NO_RECEIVER | null> {
     let raw: unknown;
     try {
       raw = await withDeadline(() => deps.sendCommand(id, command));
     } catch {
       // Sem content script: página nova, recarregada ou nunca injetada.
-      return { kind: 'not_injected' };
+      return NO_RECEIVER;
     }
+    if (raw === TIMED_OUT) return null;
+    const response = parsePageCommandResponse(raw);
+    return response !== null && response.ok ? response : null;
+  }
+
+  /** Envia o comando e converte a resposta (ou a falta dela) em entrada da view. */
+  async function runCommand(id: number, command: PageCommandName): Promise<PageViewInput> {
+    const response = await exchange(id, command);
+    if (response === NO_RECEIVER) return { kind: 'not_injected' };
     // Há quem responda, mas a resposta não serve (ou não veio): falha de
     // comando, não de preparo da página.
-    if (raw === TIMED_OUT) return { kind: 'command_error' };
-    const response = parsePageCommandResponse(raw);
-    if (response === null || !response.ok) return { kind: 'command_error' };
+    if (response === null) return { kind: 'command_error' };
     return { kind: 'state', state: response.state };
   }
 
@@ -155,7 +191,11 @@ export function createPopupController(deps: PopupDeps): PopupController {
     pollInFlight = true;
     void runCommand(id, 'get-state').then((input) => {
       pollInFlight = false;
-      if (ticket === generation) show(input);
+      if (ticket !== generation) return;
+      // A tradução da página acabou (ou falhou): o aviso da seleção já não
+      // deve tapar o status novo da página.
+      if (!(input.kind === 'state' && input.state.status === 'translating')) refusal = null;
+      show(input);
     });
   }
 
@@ -165,6 +205,8 @@ export function createPopupController(deps: PopupDeps): PopupController {
     const id = tabId;
     acting = true;
     generation += 1;
+    // Qualquer ação nova apaga o aviso de recusa anterior.
+    refusal = null;
     try {
       show(await work(id));
     } finally {
@@ -193,16 +235,62 @@ export function createPopupController(deps: PopupDeps): PopupController {
    * um comando) e só estes dois comandos passam por aqui, nunca `cancel`.
    */
   function injectThenCommand(command: 'start' | 'resume'): Promise<void> {
-    return act(async (id) => {
-      show({ kind: 'busy' });
-      const failure = await inject(id);
-      if (failure !== null) return failure;
-      const input = await runCommand(id, command);
-      // Injeção acabou de dar certo: sem resposta aqui, a preparação falhou.
-      return input.kind === 'not_injected'
-        ? { kind: 'inject_error', error: 'injection_failed' }
-        : input;
-    });
+    return act((id) =>
+      injectFirst(id, async () => {
+        const input = await runCommand(id, command);
+        // Injeção acabou de dar certo: sem resposta aqui, a preparação falhou.
+        return input.kind === 'not_injected' ? PREPARE_FAILED : input;
+      }),
+    );
+  }
+
+  /**
+   * Mostra "preparando", injeta e só então roda `send`.
+   *
+   * De propósito NÃO confere `disposed` entre a injeção e o envio: o CLIQUE do
+   * usuário já foi o comando. Se o popup perder o foco e fechar durante a
+   * injeção, o pedido que ele fez ainda sai (como sempre foi com `start` e
+   * `resume`). "Fechar o popup não comanda nada" (ADR-020) quer dizer que o
+   * fechamento em si não cancela nem inicia nada, e não que desfaz um pedido
+   * já feito. Depois do fechamento `show` não desenha mais (ele confere
+   * `disposed`), então o que sobra é só o comando chegar à página.
+   */
+  async function injectFirst(
+    id: number,
+    send: () => Promise<PageViewInput>,
+  ): Promise<PageViewInput> {
+    show({ kind: 'busy' });
+    const failure = await inject(id);
+    if (failure !== null) return failure;
+    return send();
+  }
+
+  /**
+   * "Traduzir seleção". Mesmo contrato dos comandos que iniciam trabalho:
+   * `page:inject` antes (o content pode nem existir ainda), depois só
+   * `translate-selection`. O comando não mexe no job da página (a seleção tem
+   * Port própria), por isso o estado devolvido é só exibido.
+   */
+  async function translateSelection(): Promise<void> {
+    let started = false;
+    await act((id) =>
+      injectFirst(id, async () => {
+        const response = await exchange(id, 'translate-selection');
+        // Mesmo tratamento do resume: sem receptor logo após injetar = preparo falhou.
+        if (response === NO_RECEIVER) return PREPARE_FAILED;
+        // Resposta OK sem `selection` é content script sem a feature: não é
+        // sucesso, e fechar o popup esconderia que nada foi traduzido.
+        if (response === null || response.selection === undefined) {
+          return { kind: 'command_error' };
+        }
+        if (response.selection.status === 'refused') refusal = response.selection.reason;
+        else started = true;
+        return { kind: 'state', state: response.state };
+      }),
+    );
+    // `started` só é verdadeiro se o comando foi enviado; o popup fecha depois
+    // de exibir o estado, e não se ele já estiver sendo fechado.
+    if (started && !disposed) deps.onSelectionStarted();
   }
 
   return {
@@ -228,6 +316,7 @@ export function createPopupController(deps: PopupDeps): PopupController {
     cancel: () => act((id) => runCommand(id, 'cancel')),
     showOriginal: () => act((id) => runCommand(id, 'show-original')),
     showTranslation: () => act((id) => runCommand(id, 'show-translation')),
+    translateSelection,
 
     dispose() {
       disposed = true;

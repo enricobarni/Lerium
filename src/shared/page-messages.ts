@@ -1,5 +1,7 @@
 import { MAX_OUTPUT_CHARS, MAX_UNIT_CHARS } from '../core/text-limits';
 import type { TranslationErrorKind } from '../core/translation-provider';
+import type { LanguageCode } from '../core/types';
+import { isLanguageCode } from './validation';
 
 /**
  * Contrato das mensagens do job de página, trocadas por um `chrome.runtime.Port`
@@ -15,6 +17,13 @@ import type { TranslationErrorKind } from '../core/translation-provider';
 export { MAX_OUTPUT_CHARS, MAX_UNIT_CHARS } from '../core/text-limits';
 
 export const PAGE_JOB_PORT_NAME = 'lerium:page-job';
+
+/**
+ * Port própria da tradução de seleção (ADR-005). Atendida pelo mesmo handler
+ * da página (mesmo semáforo, provedor e mensagens), mas com nome distinto
+ * para que o job da seleção não derrube o job da página da mesma aba.
+ */
+export const SELECTION_JOB_PORT_NAME = 'lerium:selection-job';
 
 /**
  * Unidades em voo por Port (janela do content) e capacidade do semáforo
@@ -70,7 +79,18 @@ export type JobFatalErrorKind =
   'invalid_config' | 'model_missing' | 'forbidden' | 'network' | 'settings_unavailable';
 
 export type JobResultMessage =
-  | { type: 'job:result'; jobId: string; unitId: string; ok: true; text: string }
+  | {
+      type: 'job:result';
+      jobId: string;
+      unitId: string;
+      ok: true;
+      text: string;
+      /**
+       * Opcional e aditivo: só a Port de seleção o envia (idioma de destino
+       * do snapshot, para o `lang` do balão). Resultados de página não o têm.
+       */
+      targetLanguage?: LanguageCode;
+    }
   | {
       type: 'job:result';
       jobId: string;
@@ -174,7 +194,15 @@ function parseResult(input: Record<string, unknown>, jobId: string): JobResultMe
   if (ok === true) {
     const { text } = input;
     if (!isTextWithin(text, MAX_OUTPUT_CHARS)) return null;
-    return { type: 'job:result', jobId, unitId, ok: true, text };
+    // Ausente (`undefined`) é válido: é o caso do job de página. Presente mas
+    // fora da lista de idiomas suportados (inclusive `null`, número, objeto)
+    // invalida a mensagem inteira, no mesmo estilo estrito dos demais campos:
+    // um valor estranho indica remetente defeituoso, e o `lang` do balão não
+    // deve receber um valor não confiável.
+    const { targetLanguage } = input;
+    if (targetLanguage === undefined) return { type: 'job:result', jobId, unitId, ok: true, text };
+    if (!isLanguageCode(targetLanguage)) return null;
+    return { type: 'job:result', jobId, unitId, ok: true, text, targetLanguage };
   }
   if (ok === false) {
     const { error, retryable } = input;

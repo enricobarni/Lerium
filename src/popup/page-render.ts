@@ -28,6 +28,7 @@ const BUTTON_IDS: Readonly<Record<PageButton, string>> = Object.freeze({
   showOriginal: 'show-original',
   showTranslation: 'show-translation',
   resume: 'resume',
+  translateSelection: 'translate-selection',
   openOptions: 'open-options',
 });
 

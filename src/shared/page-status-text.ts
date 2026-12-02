@@ -52,3 +52,35 @@ export const partialMessage = (untranslated: number): string =>
   untranslated === 1
     ? `${TRANSLATED_MESSAGE} 1 trecho continua no original.`
     : `${TRANSLATED_MESSAGE} ${untranslated} trechos continuam no original.`;
+
+/**
+ * Textos do balão de tradução da seleção. Fixos, como os acima: nunca vêm do
+ * estado da página nem do worker. Os erros de rede, permissão, modelo e
+ * configuração reaproveitam `STATE_ERROR_MESSAGES`; só os códigos que o job de
+ * página não tem ficam aqui.
+ */
+/** Rótulo do botão do popup. Texto fixo: nunca vem do estado da página. */
+export const SELECTION_BUTTON_LABEL = 'Traduzir seleção';
+export const SELECTION_TRANSLATING_MESSAGE = 'Traduzindo a seleção…';
+export const SELECTION_REGION_LABEL = 'Tradução da seleção';
+export const SELECTION_TITLE_DONE = 'Tradução';
+export const SELECTION_TITLE_ERROR = 'Não foi possível traduzir';
+export const SELECTION_TITLE_REFUSED = 'Seleção não traduzida';
+export const SELECTION_WAIT_MESSAGE = 'Isso pode levar alguns instantes.';
+export const SELECTION_CLOSE_LABEL = 'Fechar';
+
+export const SELECTION_EMPTY_MESSAGE = 'Selecione um trecho de texto na página e tente de novo.';
+export const SELECTION_EDITABLE_MESSAGE =
+  'O Lerium não traduz campos editáveis. Selecione um trecho de texto fora deles.';
+export const SELECTION_EXCLUDED_MESSAGE =
+  'Este trecho não é traduzido, pois é código ou outro conteúdo excluído da tradução.';
+export const SELECTION_TOO_LONG_MESSAGE =
+  'A seleção tem mais de 6000 caracteres. Selecione um trecho menor e tente de novo.';
+
+export const SELECTION_BUSY_MESSAGE =
+  'O Ollama está ocupado com outra tradução. Aguarde um pouco e tente de novo.';
+export const SELECTION_TIMEOUT_MESSAGE =
+  'A tradução demorou demais e foi interrompida. Tente de novo com um trecho menor.';
+export const SELECTION_FAILED_MESSAGE = 'Não foi possível traduzir a seleção. Tente de novo.';
+export const SELECTION_IMPLAUSIBLE_MESSAGE =
+  'O modelo devolveu um texto que não parece uma tradução. Tente de novo.';

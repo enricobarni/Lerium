@@ -15,6 +15,13 @@ import {
   type PopupElements,
 } from '../../src/popup/page-render';
 import {
+  SELECTION_EDITABLE_MESSAGE,
+  SELECTION_EMPTY_MESSAGE,
+  SELECTION_EXCLUDED_MESSAGE,
+  SELECTION_TOO_LONG_MESSAGE,
+} from '../../src/shared/page-status-text';
+import {
+  SELECTION_BUTTON_LABEL,
   BUSY_MESSAGE,
   CANCELLED_MESSAGE,
   COMMAND_FAILED_MESSAGE,
@@ -107,6 +114,8 @@ interface Harness {
   frames: FrameQueue;
   intervals: FakeIntervals;
   render: ReturnType<typeof vi.fn>;
+  /** Espiona o fechamento do popup (`window.close()` fica em index.ts). */
+  onSelectionStarted: ReturnType<typeof vi.fn>;
   /** Troca a resposta dos comandos (o "content script"). */
   respond(responder: Responder): void;
   injectWith(response: () => Promise<unknown>): void;
@@ -123,6 +132,7 @@ function setUp(
   let injectResponse: () => Promise<unknown> = async () => ({ ok: true, documentId: 'DOC-1' });
   const renderer = createPopupRenderer(elements, frames.schedule);
   const render = vi.fn(renderer);
+  const onSelectionStarted = vi.fn();
   const tab = options.tab === undefined ? TAB : options.tab;
 
   const controller = createPopupController({
@@ -144,6 +154,7 @@ function setUp(
     setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
     clearTimeout: (id) => globalThis.clearTimeout(id as ReturnType<typeof setTimeout>),
     render,
+    onSelectionStarted,
   });
 
   return {
@@ -153,6 +164,7 @@ function setUp(
     frames,
     intervals,
     render,
+    onSelectionStarted,
     respond: (next) => {
       responder = next;
     },
@@ -203,7 +215,7 @@ describe('popup: abrir', () => {
     await h.controller.open();
     expect(h.calls).toEqual(['get-state:7']);
     expect(h.elements.message.textContent).toBe(READY_MESSAGE);
-    expect(visibleButtons(h.elements)).toEqual(['translate', 'openOptions']);
+    expect(visibleButtons(h.elements)).toEqual(['translate', 'translateSelection', 'openOptions']);
     h.frames.flush();
     expect(h.elements.status.textContent).toBe(READY_MESSAGE);
   });
@@ -242,7 +254,7 @@ describe('popup: abrir', () => {
     h.respond(() => NO_RECEIVER());
     await h.controller.open();
     expect(h.elements.message.textContent).toBe(READY_MESSAGE);
-    expect(visibleButtons(h.elements)).toEqual(['translate', 'openOptions']);
+    expect(visibleButtons(h.elements)).toEqual(['translate', 'translateSelection', 'openOptions']);
   });
 
   it('estado já traduzido: mostra a tradução e Mostrar original', async () => {
@@ -250,7 +262,12 @@ describe('popup: abrir', () => {
     h.respond(() => ok(pageState({ status: 'translated', total: 3, done: 3 })));
     await h.controller.open();
     expect(h.elements.message.textContent).toBe(TRANSLATED_MESSAGE);
-    expect(visibleButtons(h.elements)).toEqual(['translate', 'showOriginal', 'openOptions']);
+    expect(visibleButtons(h.elements)).toEqual([
+      'translate',
+      'showOriginal',
+      'translateSelection',
+      'openOptions',
+    ]);
   });
 
   it.each([
@@ -264,7 +281,7 @@ describe('popup: abrir', () => {
     await h.controller.open();
     expect(h.elements.message.textContent).toBe(COMMAND_FAILED_MESSAGE);
     expect(h.elements.message.dataset.tone).toBe('error');
-    expect(visibleButtons(h.elements)).toEqual(['translate', 'openOptions']);
+    expect(visibleButtons(h.elements)).toEqual(['translate', 'translateSelection', 'openOptions']);
   });
 
   it('campos extras com texto da página não chegam ao DOM', async () => {
@@ -580,7 +597,7 @@ describe('popup: prazo de resposta', () => {
     await pending;
     expect(h.calls).toEqual(['get-state:7', 'inject:7']);
     expect(h.elements.message.textContent).toBe(PREPARE_FAILED_MESSAGE);
-    expect(visibleButtons(h.elements)).toEqual(['translate', 'openOptions']);
+    expect(visibleButtons(h.elements)).toEqual(['translate', 'translateSelection', 'openOptions']);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -677,7 +694,11 @@ describe('popup: falha de comando', () => {
       expect(h.calls.at(-1)).toBe(`${command}:7`);
       expect(h.elements.message.textContent).toBe(COMMAND_FAILED_MESSAGE);
       expect(h.elements.message.dataset.tone).toBe('error');
-      expect(visibleButtons(h.elements)).toEqual(['translate', 'openOptions']);
+      expect(visibleButtons(h.elements)).toEqual([
+        'translate',
+        'translateSelection',
+        'openOptions',
+      ]);
       expect(h.intervals.active.size).toBe(0);
     });
   }
@@ -724,7 +745,12 @@ describe('popup: alternar original', () => {
     await h.controller.open();
     await h.controller.showOriginal();
     expect(h.elements.message.textContent).toBe(SHOWING_ORIGINAL_MESSAGE);
-    expect(visibleButtons(h.elements)).toEqual(['translate', 'showTranslation', 'openOptions']);
+    expect(visibleButtons(h.elements)).toEqual([
+      'translate',
+      'showTranslation',
+      'translateSelection',
+      'openOptions',
+    ]);
     await h.controller.showTranslation();
     expect(h.elements.message.textContent).toBe(TRANSLATED_MESSAGE);
     expect(h.calls).toEqual(['get-state:7', 'show-original:7', 'show-translation:7']);
@@ -888,6 +914,7 @@ describe('popup: continuar e tentar de novo (ADR-020)', () => {
       'translate',
       'showOriginal',
       'resume',
+      'translateSelection',
       'openOptions',
     ]);
     expect(h.elements.buttons.resume.textContent).toBe('Continuar');
@@ -1006,7 +1033,7 @@ describe('popup: continuar e tentar de novo (ADR-020)', () => {
     expect(h.elements.message.textContent).toBe(COMMAND_FAILED_MESSAGE);
     expect(h.elements.message.dataset.tone).toBe('error');
     // Traduzir segue disponível: reinjetar e recomeçar não depende do comando novo.
-    expect(visibleButtons(h.elements)).toEqual(['translate', 'openOptions']);
+    expect(visibleButtons(h.elements)).toEqual(['translate', 'translateSelection', 'openOptions']);
     expect(h.intervals.active.size).toBe(0);
   });
 
@@ -1116,6 +1143,308 @@ describe('popup: fechar o popup não comanda nada (ADR-020)', () => {
     await h.controller.cancel();
     await h.controller.showOriginal();
     await h.controller.showTranslation();
+    await h.controller.translateSelection();
     expect(h.calls).toEqual(before);
+    expect(h.onSelectionStarted).not.toHaveBeenCalled();
+  });
+
+  // Decisão do coordenador (achado P2 do reviewer): o CLIQUE do usuário já foi o
+  // comando. Se o popup fecha durante a injeção (perdeu o foco), o comando que
+  // ele pediu ainda sai, como sempre foi com `start` e `resume`; "fechar o popup
+  // não comanda nada" quer dizer que o fechamento em si não cancela nem inicia
+  // nada, e não que desfaz um pedido já feito. O que NÃO acontece é fechar de
+  // novo o popup (já está fechado).
+  it('dispose() durante "Traduzir seleção": o comando já pedido ainda sai e o popup não é fechado de novo', async () => {
+    const h = setUp();
+    await h.controller.open();
+    let release: (value: unknown) => void = () => undefined;
+    h.injectWith(() => new Promise((resolve) => (release = resolve)));
+    const pending = h.controller.translateSelection();
+    await settle();
+    h.controller.dispose();
+    release({ ok: true, documentId: 'DOC-1' });
+    await pending;
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'translate-selection:7']);
+    expect(h.onSelectionStarted).not.toHaveBeenCalled();
+  });
+
+  it('dispose() durante a injeção de "Traduzir": o start que o clique pediu ainda sai (comportamento original)', async () => {
+    const h = setUp();
+    await h.controller.open();
+    let release: (value: unknown) => void = () => undefined;
+    h.injectWith(() => new Promise((resolve) => (release = resolve)));
+    const pending = h.controller.translate();
+    await settle();
+    h.controller.dispose();
+    release({ ok: true, documentId: 'DOC-1' });
+    await pending;
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'start:7']);
+  });
+
+  it('dispose() durante a injeção de "Continuar": o resume que o clique pediu ainda sai', async () => {
+    const h = setUp();
+    await h.controller.open();
+    let release: (value: unknown) => void = () => undefined;
+    h.injectWith(() => new Promise((resolve) => (release = resolve)));
+    const pending = h.controller.resume();
+    await settle();
+    h.controller.dispose();
+    release({ ok: true, documentId: 'DOC-1' });
+    await pending;
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'resume:7']);
+  });
+});
+
+describe('popup: Traduzir seleção (ADR-005)', () => {
+  const started = { ok: true, state: pageState(), selection: { status: 'started' } };
+  const refused = (reason: string) => ({
+    ok: true,
+    state: pageState(),
+    selection: { status: 'refused', reason },
+  });
+  const translatingState = ok(pageState({ status: 'translating', total: 4, done: 1 }));
+
+  it('o HTML tem o botão: oculto de início, rótulo fixo, secundário e antes de configurações', () => {
+    const { buttons } = loadPopup();
+    expect(buttons.translateSelection.type).toBe('button');
+    expect(buttons.translateSelection.hidden).toBe(true);
+    expect(buttons.translateSelection.textContent?.trim()).toBe(SELECTION_BUTTON_LABEL);
+    expect(buttons.translateSelection.classList.contains('secondary')).toBe(true);
+    expect(buttons.translateSelection.classList.contains('primary')).toBe(false);
+    expect(
+      buttons.translateSelection.compareDocumentPosition(buttons.openOptions) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('nunca é o botão principal, em nenhum estado', async () => {
+    const states = [
+      ok(pageState()),
+      translatingState,
+      ok(pageState({ status: 'cancelled', total: 4, done: 2 })),
+      ok(pageState({ status: 'error', error: 'forbidden', total: 4 })),
+      ok(pageState({ status: 'translated', total: 4, done: 4 })),
+    ];
+    for (const next of states) {
+      const h = setUp();
+      h.respond(() => next);
+      await h.controller.open();
+      const { translateSelection } = h.elements.buttons;
+      expect(translateSelection.hidden).toBe(false);
+      expect(translateSelection.disabled).toBe(false);
+      expect(translateSelection.classList.contains('primary')).toBe(false);
+      expect(translateSelection.textContent?.trim()).toBe(SELECTION_BUTTON_LABEL);
+    }
+  });
+
+  it('página não suportada: sem o botão', async () => {
+    const h = setUp({ tab: { id: 3, url: 'chrome://extensions/' } });
+    await h.controller.open();
+    expect(h.elements.buttons.translateSelection.hidden).toBe(true);
+  });
+
+  it('inject page_unsupported: sem o botão; os demais erros de injeção o mantêm', async () => {
+    for (const error of ['page_unsupported', 'permission_required'] as const) {
+      const h = setUp();
+      await h.controller.open();
+      h.injectWith(async () => ({ ok: false, error }));
+      await h.controller.translate();
+      expect(h.elements.buttons.translateSelection.hidden).toBe(error === 'page_unsupported');
+    }
+  });
+
+  it('inject antes do comando, e só ele: nunca start, resume nem cancel', async () => {
+    const h = setUp();
+    await h.controller.open();
+    h.respond((command) => (command === 'translate-selection' ? started : ok(pageState())));
+    await h.controller.translateSelection();
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'translate-selection:7']);
+  });
+
+  it('started: chama o callback de fechar uma única vez', async () => {
+    const h = setUp();
+    await h.controller.open();
+    h.respond(() => started);
+    await h.controller.translateSelection();
+    expect(h.onSelectionStarted).toHaveBeenCalledTimes(1);
+  });
+
+  it('duplo clique: um único inject e um único comando', async () => {
+    const h = setUp();
+    await h.controller.open();
+    let release: (value: unknown) => void = () => undefined;
+    h.injectWith(() => new Promise((resolve) => (release = resolve)));
+    h.respond(() => started);
+    const first = h.controller.translateSelection();
+    const second = h.controller.translateSelection();
+    release({ ok: true, documentId: 'DOC-1' });
+    await Promise.all([first, second]);
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'translate-selection:7']);
+    expect(h.onSelectionStarted).toHaveBeenCalledTimes(1);
+  });
+
+  it('"preparando" durante a injeção: só configurações visíveis', async () => {
+    const h = setUp();
+    await h.controller.open();
+    let release: (value: unknown) => void = () => undefined;
+    h.injectWith(() => new Promise((resolve) => (release = resolve)));
+    h.respond(() => started);
+    const pending = h.controller.translateSelection();
+    await settle();
+    expect(h.elements.message.textContent).toBe(BUSY_MESSAGE);
+    expect(visibleButtons(h.elements)).toEqual(['openOptions']);
+    release({ ok: true, documentId: 'DOC-1' });
+    await pending;
+  });
+
+  it.each([
+    ['empty', SELECTION_EMPTY_MESSAGE],
+    ['editable', SELECTION_EDITABLE_MESSAGE],
+    ['excluded', SELECTION_EXCLUDED_MESSAGE],
+    ['too_long', SELECTION_TOO_LONG_MESSAGE],
+  ])('refused "%s": mostra o texto do motivo, em aviso, e não fecha', async (reason, text) => {
+    const h = setUp();
+    await h.controller.open();
+    h.respond(() => refused(reason));
+    await h.controller.translateSelection();
+    expect(h.onSelectionStarted).not.toHaveBeenCalled();
+    expect(h.elements.message.textContent).toBe(text);
+    expect(h.elements.message.dataset.tone).toBe('warning');
+    h.frames.flush();
+    expect(h.elements.status.textContent).toBe(text);
+    // O popup segue utilizável: Traduzir página e o próprio botão continuam lá.
+    expect(visibleButtons(h.elements)).toEqual(['translate', 'translateSelection', 'openOptions']);
+  });
+
+  it('refused é anunciado uma vez só (o polling não repete o mesmo texto)', async () => {
+    const h = setUp();
+    h.respond(() => translatingState);
+    await h.controller.open();
+    // Durante a tradução da página, o ack traz o estado atual dela.
+    h.respond((command) =>
+      command === 'translate-selection'
+        ? {
+            ok: true,
+            state: translatingState.state,
+            selection: { status: 'refused', reason: 'empty' },
+          }
+        : translatingState,
+    );
+    await h.controller.translateSelection();
+    h.frames.flush();
+    expect(h.elements.status.textContent).toBe(SELECTION_EMPTY_MESSAGE);
+    expect(h.intervals.active.size).toBe(1);
+    // O polling continua, mas o aviso não é reescrito nem anunciado de novo.
+    h.intervals.tick();
+    await settle();
+    expect(h.frames.size).toBe(0);
+    expect(h.elements.status.textContent).toBe(SELECTION_EMPTY_MESSAGE);
+  });
+
+  it('o aviso some na próxima ação do usuário', async () => {
+    const h = setUp();
+    await h.controller.open();
+    h.respond(() => refused('empty'));
+    await h.controller.translateSelection();
+    h.respond((command) => (command === 'start' ? translatingState : ok(pageState())));
+    await h.controller.translate();
+    expect(h.elements.message.textContent).toBe('Traduzindo… 1 de 4 trechos.');
+  });
+
+  it.each([
+    ['invalid_request (content script antigo)', { ok: false, error: 'invalid_request' }],
+    ['OK sem o campo selection', ok(pageState())],
+    ['selection inválido', { ok: true, state: pageState(), selection: { status: 'x' } }],
+    ['undefined', undefined],
+    ['texto', 'página'],
+  ])('%s: falha de comando, nunca sucesso silencioso', async (_name, response) => {
+    const h = setUp();
+    await h.controller.open();
+    h.respond((command) => (command === 'translate-selection' ? response : ok(pageState())));
+    await h.controller.translateSelection();
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'translate-selection:7']);
+    expect(h.elements.message.textContent).toBe(COMMAND_FAILED_MESSAGE);
+    expect(h.elements.message.dataset.tone).toBe('error');
+    expect(h.onSelectionStarted).not.toHaveBeenCalled();
+    expect(visibleButtons(h.elements)).toEqual(['translate', 'translateSelection', 'openOptions']);
+  });
+
+  it('sem receptor logo após injetar: falha de preparo, como no resume', async () => {
+    const h = setUp();
+    await h.controller.open();
+    h.respond(() => NO_RECEIVER());
+    await h.controller.translateSelection();
+    expect(h.elements.message.textContent).toBe(PREPARE_FAILED_MESSAGE);
+    expect(h.onSelectionStarted).not.toHaveBeenCalled();
+  });
+
+  it('falha de injeção: mensagem do erro, nenhum comando e popup aberto', async () => {
+    const h = setUp();
+    await h.controller.open();
+    h.injectWith(async () => ({ ok: false, error: 'permission_required' }));
+    await h.controller.translateSelection();
+    expect(h.calls).toEqual(['get-state:7', 'inject:7']);
+    expect(h.elements.buttons.openOptions.classList.contains('primary')).toBe(true);
+    expect(h.onSelectionStarted).not.toHaveBeenCalled();
+  });
+
+  it('prazo de 10 s: comando sem resposta vira falha de comando, timer limpo', async () => {
+    vi.useFakeTimers();
+    const h = setUp();
+    await h.controller.open();
+    h.respond((command) =>
+      command === 'translate-selection' ? new Promise(() => undefined) : ok(pageState()),
+    );
+    const pending = h.controller.translateSelection();
+    await vi.advanceTimersByTimeAsync(RESPONSE_TIMEOUT_MS - 1);
+    expect(h.elements.message.textContent).toBe(BUSY_MESSAGE);
+    await vi.advanceTimersByTimeAsync(1);
+    await pending;
+    expect(h.elements.message.textContent).toBe(COMMAND_FAILED_MESSAGE);
+    expect(h.onSelectionStarted).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('durante a tradução da página: funciona sem cancelar nem reiniciar o job', async () => {
+    const h = setUp();
+    h.respond(() => translatingState);
+    await h.controller.open();
+    expect(h.elements.buttons.translateSelection.hidden).toBe(false);
+    expect(h.elements.buttons.cancel.hidden).toBe(false);
+    h.respond((command) =>
+      command === 'translate-selection'
+        ? { ok: true, state: translatingState.state, selection: { status: 'started' } }
+        : translatingState,
+    );
+    await h.controller.translateSelection();
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'translate-selection:7']);
+    expect(h.onSelectionStarted).toHaveBeenCalledTimes(1);
+    // O estado da página não mudou: ainda traduzindo, com o polling ativo.
+    expect(h.elements.message.textContent).toBe('Traduzindo… 1 de 4 trechos.');
+    expect(h.intervals.active.size).toBe(1);
+  });
+
+  it('foco: o botão some ao preparar, o foco espera no título e depois vai à ação principal', async () => {
+    const h = setUp();
+    await h.controller.open();
+    h.elements.buttons.translateSelection.focus();
+    let release: (value: unknown) => void = () => undefined;
+    h.injectWith(() => new Promise((resolve) => (release = resolve)));
+    h.respond(() => refused('empty'));
+    const pending = h.controller.translateSelection();
+    await settle();
+    expect(document.activeElement).toBe(h.elements.focusHolder);
+    release({ ok: true, documentId: 'DOC-1' });
+    await pending;
+    expect(document.activeElement).toBe(h.elements.buttons.translate);
+  });
+
+  it('usa hidden (não disabled)', async () => {
+    const h = setUp();
+    await h.controller.open();
+    expect(h.elements.buttons.translateSelection.disabled).toBe(false);
+    h.respond(() => refused('empty'));
+    await h.controller.translateSelection();
+    expect(h.elements.buttons.translateSelection.disabled).toBe(false);
   });
 });

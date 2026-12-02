@@ -12,6 +12,7 @@ import {
   PAGE_COMMAND_MESSAGE_TYPE,
   parsePageCommandResponse,
   type PageCommandName,
+  type SelectionAck,
 } from '../../src/shared/page-control';
 import { PAGE_JOB_PORT_NAME, type JobUnitMessage } from '../../src/shared/page-messages';
 import type { PortLike } from '../../src/shared/port-like';
@@ -788,5 +789,77 @@ describe('installOnce', () => {
     expect(Reflect.deleteProperty(host, key)).toBe(false);
     expect(Reflect.set(host, key, false)).toBe(false);
     expect(installOnce(host, key, () => undefined)).toBe(false);
+  });
+});
+
+describe('createContentController — translate-selection (ADR-005)', () => {
+  const STARTED = { status: 'started' } as const;
+
+  function withSelection(ack: SelectionAck = STARTED) {
+    const harness = setup();
+    const translateSelection = vi.fn<() => SelectionAck>(() => ack);
+    const controller = createContentController({
+      runner: harness.runner,
+      runtimeId: RUNTIME_ID,
+      extensionOrigin: ORIGIN,
+      selection: { translateSelection },
+    });
+    return { ...harness, controller, translateSelection };
+  }
+
+  it('aciona a feature e devolve o estado atual junto com o ack', () => {
+    const { controller, translateSelection } = withSelection();
+    const response = controller.handleMessage(command('translate-selection'), POPUP);
+    expect(translateSelection).toHaveBeenCalledTimes(1);
+    expect(response).toMatchObject({ ok: true, state: { status: 'idle' }, selection: STARTED });
+    expect(parsePageCommandResponse(response)).toEqual(response);
+  });
+
+  it('repassa a recusa com o motivo', () => {
+    const { controller } = withSelection({ status: 'refused', reason: 'editable' });
+    expect(controller.handleMessage(command('translate-selection'), POPUP)).toMatchObject({
+      ok: true,
+      selection: { status: 'refused', reason: 'editable' },
+    });
+  });
+
+  it('remetente não confiável: sem resposta e sem acionar a feature', () => {
+    const { controller, translateSelection } = withSelection();
+    const sender = { id: RUNTIME_ID, url: 'https://example.com/' };
+    expect(controller.handleMessage(command('translate-selection'), sender)).toBeUndefined();
+    expect(translateSelection).not.toHaveBeenCalled();
+  });
+
+  it('sem a dependência configurada responde como comando desconhecido', () => {
+    const { controller } = setup();
+    expect(controller.handleMessage(command('translate-selection'), POPUP)).toEqual({
+      ok: false,
+      error: 'invalid_request',
+    });
+  });
+
+  it('os outros comandos não acionam a feature nem trazem o campo selection', () => {
+    const { controller, translateSelection } = withSelection();
+    for (const name of ['get-state', 'start', 'cancel', 'show-original'] as const) {
+      const response = controller.handleMessage(command(name), POPUP);
+      expect(response).not.toHaveProperty('selection');
+    }
+    expect(translateSelection).not.toHaveBeenCalled();
+  });
+
+  it('funciona com a tradução da página em andamento, sem alterá-la', () => {
+    const { controller, runner, translateSelection, ports } = withSelection();
+    controller.handleMessage(command('start'), POPUP);
+    expect(runner.getState().status).toBe('translating');
+    const before = runner.getState();
+    const response = controller.handleMessage(command('translate-selection'), POPUP);
+    expect(translateSelection).toHaveBeenCalledTimes(1);
+    expect(response).toMatchObject({
+      ok: true,
+      state: { status: 'translating' },
+      selection: STARTED,
+    });
+    expect(runner.getState()).toEqual(before);
+    expect(ports).toHaveLength(1);
   });
 });

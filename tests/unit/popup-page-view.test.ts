@@ -5,8 +5,16 @@ import type {
   PageStateView,
   PageStatus,
   PageView,
+  SelectionAckRefusalReason,
 } from '../../src/shared/page-control';
 import {
+  SELECTION_EDITABLE_MESSAGE,
+  SELECTION_EMPTY_MESSAGE,
+  SELECTION_EXCLUDED_MESSAGE,
+  SELECTION_TOO_LONG_MESSAGE,
+} from '../../src/shared/page-status-text';
+import {
+  SELECTION_BUTTON_LABEL,
   BUSY_MESSAGE,
   CANCELLED_MESSAGE,
   COMMAND_FAILED_MESSAGE,
@@ -61,22 +69,26 @@ const state = (overrides: Partial<PageStateView> = {}): PageViewInput => ({
   },
 });
 
+// "Traduzir seleção" aparece em quase todos os estados; por isso o padrão do
+// helper é `true` e só as exceções (preparando, página não suportada) o
+// desligam explicitamente. Mudança mecânica nas expectativas antigas.
 const buttons = (visible: Partial<PageButtons>): PageButtons => ({
   translate: false,
   cancel: false,
   showOriginal: false,
   showTranslation: false,
   resume: false,
+  translateSelection: true,
   openOptions: true,
   ...visible,
 });
 
 describe('describePage: fora do job', () => {
-  it('página não suportada: aviso, sem Traduzir', () => {
+  it('página não suportada: aviso, sem Traduzir nem Traduzir seleção', () => {
     expect(describePage({ kind: 'unsupported' })).toEqual({
       message: UNSUPPORTED_MESSAGE,
       tone: 'warning',
-      buttons: buttons({}),
+      buttons: buttons({ translateSelection: false }),
       highlightOptions: false,
       announce: UNSUPPORTED_MESSAGE,
     });
@@ -94,7 +106,11 @@ describe('describePage: fora do job', () => {
 
   it('ocupado: nenhuma ação além das configurações', () => {
     const view = describePage({ kind: 'busy' });
-    expect(view).toMatchObject({ message: BUSY_MESSAGE, tone: 'info', buttons: buttons({}) });
+    expect(view).toMatchObject({
+      message: BUSY_MESSAGE,
+      tone: 'info',
+      buttons: buttons({ translateSelection: false }),
+    });
     expect(view.progress).toBeUndefined();
   });
 });
@@ -135,7 +151,8 @@ describe('describePage: erros de injeção', () => {
     expect(view).toEqual({
       message,
       tone: error === 'page_unsupported' ? 'warning' : 'error',
-      buttons: buttons({ translate }),
+      // Só `page_unsupported` esconde também "Traduzir seleção".
+      buttons: buttons({ translate, translateSelection: error !== 'page_unsupported' }),
       highlightOptions,
       announce: message,
     });
@@ -419,6 +436,8 @@ describe('describePage: matriz completa', () => {
     const view = describePage({ kind: 'state', state: pageState });
     const translating = pageState.status === 'translating';
     expect(view.buttons.openOptions).toBe(true);
+    // Também durante a tradução da página: a seleção tem Port própria no content.
+    expect(view.buttons.translateSelection).toBe(true);
     expect(view.buttons.translate).toBe(!translating);
     expect(view.buttons.cancel).toBe(translating);
     expect(view.buttons.showOriginal).toBe(
@@ -514,5 +533,102 @@ describe('firstActionButton', () => {
     expect(firstActionButton(buttons({ translate: true, showOriginal: true }))).toBe('translate');
     expect(firstActionButton(buttons({ cancel: true }))).toBe('cancel');
     expect(firstActionButton(buttons({}))).toBeNull();
+  });
+
+  it('"Traduzir seleção" nunca é a ação principal: não recebe o foco inicial', () => {
+    expect(firstActionButton(buttons({ translate: true, translateSelection: true }))).toBe(
+      'translate',
+    );
+    expect(firstActionButton(buttons({ translateSelection: true }))).toBeNull();
+  });
+});
+
+describe('describePage: Traduzir seleção (ADR-005)', () => {
+  const STATE_INPUTS: Array<[string, PageViewInput]> = STATUSES.flatMap((status) =>
+    VIEWS.map((pageView): [string, PageViewInput] => [
+      `${status}/${pageView}`,
+      state({ status, view: pageView, total: 4, done: 2 }),
+    ]),
+  );
+
+  it('o rótulo é um texto fixo', () => {
+    expect(SELECTION_BUTTON_LABEL).toBe('Traduzir seleção');
+  });
+
+  // Regra: o botão aparece sempre que há ações da página; some só quando não há
+  // o que fazer (preparando) ou a página não suporta a extensão.
+  const VISIBILITY: Array<[string, PageViewInput, boolean]> = [
+    ['sem content script', { kind: 'not_injected' }, true],
+    ['falha de comando', { kind: 'command_error' }, true],
+    ['preparando (ocupado)', { kind: 'busy' }, false],
+    ['página não suportada', { kind: 'unsupported' }, false],
+    ...INJECT_ERRORS.map((error): [string, PageViewInput, boolean] => [
+      `erro de injeção "${error}"`,
+      { kind: 'inject_error', error },
+      error !== 'page_unsupported',
+    ]),
+    ...STATE_INPUTS.map(([name, input]): [string, PageViewInput, boolean] => [
+      `estado ${name}`,
+      input,
+      true,
+    ]),
+  ];
+
+  it.each(VISIBILITY)('%s: visível = %s', (_name, input, visible) => {
+    expect(describePage(input).buttons.translateSelection).toBe(visible);
+  });
+
+  it('durante a tradução da página continua visível, ao lado de Cancelar', () => {
+    const view = describePage(state({ status: 'translating', total: 4, done: 1 }));
+    expect(view.buttons).toEqual(buttons({ cancel: true, translateSelection: true }));
+  });
+
+  it('o rótulo não vem do estado da página', () => {
+    const input = {
+      kind: 'state',
+      state: { ...(state() as { state: PageStateView }).state, selectionLabel: 'SEGREDO' },
+    } as unknown as PageViewInput;
+    expect(JSON.stringify(describePage(input))).not.toContain('SEGREDO');
+  });
+
+  it('foco: se o botão some, vai para uma ação equivalente; nunca para si mesmo', () => {
+    expect(focusFallback('translateSelection', buttons({ translate: true }))).toBe('translate');
+    expect(focusFallback('translateSelection', buttons({ cancel: true }))).toBe('cancel');
+    expect(focusFallback('translateSelection', buttons({ translateSelection: false }))).toBeNull();
+    // E ele não é destino de foco de nenhum outro botão que some.
+    expect(focusFallback('translate', buttons({}))).toBeNull();
+  });
+
+  const REASONS: Array<[SelectionAckRefusalReason, string]> = [
+    ['empty', SELECTION_EMPTY_MESSAGE],
+    ['editable', SELECTION_EDITABLE_MESSAGE],
+    ['excluded', SELECTION_EXCLUDED_MESSAGE],
+    ['too_long', SELECTION_TOO_LONG_MESSAGE],
+  ];
+
+  it.each(REASONS)(
+    'recusa "%s": texto fixo do motivo, tom de aviso, botões mantidos',
+    (reason, text) => {
+      const input = state({ status: 'translated', total: 3, done: 3 }) as {
+        kind: 'state';
+        state: PageStateView;
+      };
+      const refused = describePage({ ...input, selectionRefusal: reason });
+      expect(refused.message).toBe(text);
+      expect(refused.announce).toBe(text);
+      expect(refused.tone).toBe('warning');
+      expect(refused.buttons).toEqual(describePage(input).buttons);
+    },
+  );
+
+  it('recusa durante a tradução da página: mantém a barra de progresso e o anúncio do motivo', () => {
+    const input = state({ status: 'translating', total: 4, done: 1 }) as {
+      kind: 'state';
+      state: PageStateView;
+    };
+    const view = describePage({ ...input, selectionRefusal: 'empty' });
+    expect(view.progress).toEqual({ value: 1, max: 4 });
+    expect(view.buttons.cancel).toBe(true);
+    expect(view.announce).toBe(SELECTION_EMPTY_MESSAGE);
   });
 });

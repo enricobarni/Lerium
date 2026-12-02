@@ -1,4 +1,9 @@
-import type { PageInjectErrorKind, PageStateError, PageStateView } from '../shared/page-control';
+import type {
+  PageInjectErrorKind,
+  PageStateError,
+  PageStateView,
+  SelectionAckRefusalReason,
+} from '../shared/page-control';
 import {
   BUSY_MESSAGE,
   CANCELLED_MESSAGE,
@@ -11,6 +16,11 @@ import {
   READY_MESSAGE,
   RESUME_LABEL,
   RETRY_LABEL,
+  SELECTION_BUTTON_LABEL,
+  SELECTION_EDITABLE_MESSAGE,
+  SELECTION_EMPTY_MESSAGE,
+  SELECTION_EXCLUDED_MESSAGE,
+  SELECTION_TOO_LONG_MESSAGE,
   SHOWING_ORIGINAL_MESSAGE,
   STATE_ERROR_MESSAGES,
   TRANSLATED_MESSAGE,
@@ -31,7 +41,15 @@ export type PageViewInput =
   | { kind: 'inject_error'; error: PageInjectErrorKind }
   /** O content script existe, mas respondeu mal ou não respondeu a tempo. */
   | { kind: 'command_error' }
-  | { kind: 'state'; state: PageStateView }
+  | {
+      kind: 'state';
+      state: PageStateView;
+      /**
+       * O content script recusou "Traduzir seleção". O estado da página segue
+       * valendo (botões, progresso); só a mensagem vira o aviso do motivo.
+       */
+      selectionRefusal?: SelectionAckRefusalReason;
+    }
   | { kind: 'busy' };
 
 // Os textos vivem em `shared` (também usados pelo indicador na página); o
@@ -48,12 +66,22 @@ export {
   READY_MESSAGE,
   RESUME_LABEL,
   RETRY_LABEL,
+  SELECTION_BUTTON_LABEL,
   SHOWING_ORIGINAL_MESSAGE,
   TRANSLATED_MESSAGE,
   TRANSLATING_ANNOUNCE,
   translatingMessage,
   UNSUPPORTED_MESSAGE,
 };
+
+/** Texto fixo de cada motivo de recusa (o content script só manda o código). */
+const SELECTION_REFUSAL_MESSAGES: Readonly<Record<SelectionAckRefusalReason, string>> =
+  Object.freeze({
+    empty: SELECTION_EMPTY_MESSAGE,
+    editable: SELECTION_EDITABLE_MESSAGE,
+    excluded: SELECTION_EXCLUDED_MESSAGE,
+    too_long: SELECTION_TOO_LONG_MESSAGE,
+  });
 
 export type PageTone = 'info' | 'success' | 'warning' | 'error';
 
@@ -64,6 +92,14 @@ export interface PageButtons {
   showTranslation: boolean;
   /** "Continuar" (cancelado) ou "Tentar de novo" (erro): retoma sem refazer o que já foi aplicado. */
   resume: boolean;
+  /**
+   * "Traduzir seleção" (rótulo fixo `SELECTION_BUTTON_LABEL`). Regra: visível
+   * sempre que o popup oferece ações da página, inclusive com a tradução da
+   * página em andamento (a seleção tem Port própria no content script, então
+   * não atrapalha o job). Oculto só em "preparando" (há uma ação em curso) e em
+   * página não suportada. Nunca é o botão principal.
+   */
+  translateSelection: boolean;
   openOptions: boolean;
 }
 
@@ -123,6 +159,7 @@ const NO_BUTTONS: PageButtons = Object.freeze({
   showOriginal: false,
   showTranslation: false,
   resume: false,
+  translateSelection: false,
   openOptions: true,
 });
 
@@ -204,7 +241,36 @@ function describeState(state: PageStateView): PageViewModel {
   return view(READY_MESSAGE, 'info', toggles);
 }
 
+/** Estados sem nenhuma ação de página: nada a traduzir, então "Traduzir seleção" também some. */
+function offersPageActions(input: PageViewInput): boolean {
+  switch (input.kind) {
+    case 'unsupported':
+    case 'busy':
+      return false;
+    case 'inject_error':
+      return input.error !== 'page_unsupported';
+    default:
+      return true;
+  }
+}
+
+/**
+ * "Traduzir seleção" é decidido aqui, num ponto só, e não em cada `view(...)`:
+ * assim um estado novo não esquece o botão, e a regra fica legível de uma vez.
+ */
 export function describePage(input: PageViewInput): PageViewModel {
+  const model = describeInput(input);
+  const withSelection: PageViewModel = {
+    ...model,
+    buttons: { ...model.buttons, translateSelection: offersPageActions(input) },
+  };
+  if (input.kind !== 'state' || input.selectionRefusal === undefined) return withSelection;
+  // Recusa: só o texto (e o tom) mudam; botões e progresso vêm do estado real.
+  const message = SELECTION_REFUSAL_MESSAGES[input.selectionRefusal];
+  return { ...withSelection, message, tone: 'warning', announce: message };
+}
+
+function describeInput(input: PageViewInput): PageViewModel {
   switch (input.kind) {
     case 'unsupported':
       return view(UNSUPPORTED_MESSAGE, 'warning', {});
@@ -236,6 +302,8 @@ const FOCUS_FALLBACK: Readonly<Record<PageButton, readonly PageButton[]>> = Obje
   resume: ['cancel', 'showOriginal', 'showTranslation', 'translate'],
   showOriginal: ['showTranslation', 'resume', 'translate', 'cancel'],
   showTranslation: ['showOriginal', 'resume', 'translate', 'cancel'],
+  // Some ao "preparar": o foco vai à ação principal da página, nunca a outro botão secundário.
+  translateSelection: ['translate', 'resume', 'cancel', 'showOriginal', 'showTranslation'],
   openOptions: [],
 });
 
