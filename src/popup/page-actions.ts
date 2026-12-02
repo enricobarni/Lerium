@@ -245,9 +245,15 @@ export function createPopupController(deps: PopupDeps): PopupController {
   }
 
   /**
-   * Mostra "preparando", injeta e só então roda `send`. Se o popup foi fechado
-   * enquanto a injeção esperava, não envia mais nada: fechar o popup nunca
-   * comanda a página (ADR-020).
+   * Mostra "preparando", injeta e só então roda `send`.
+   *
+   * De propósito NÃO confere `disposed` entre a injeção e o envio: o CLIQUE do
+   * usuário já foi o comando. Se o popup perder o foco e fechar durante a
+   * injeção, o pedido que ele fez ainda sai (como sempre foi com `start` e
+   * `resume`). "Fechar o popup não comanda nada" (ADR-020) quer dizer que o
+   * fechamento em si não cancela nem inicia nada, e não que desfaz um pedido
+   * já feito. Depois do fechamento `show` não desenha mais (ele confere
+   * `disposed`), então o que sobra é só o comando chegar à página.
    */
   async function injectFirst(
     id: number,
@@ -256,7 +262,6 @@ export function createPopupController(deps: PopupDeps): PopupController {
     show({ kind: 'busy' });
     const failure = await inject(id);
     if (failure !== null) return failure;
-    if (disposed) return { kind: 'busy' };
     return send();
   }
 

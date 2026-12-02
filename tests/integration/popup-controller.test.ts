@@ -1148,7 +1148,13 @@ describe('popup: fechar o popup não comanda nada (ADR-020)', () => {
     expect(h.onSelectionStarted).not.toHaveBeenCalled();
   });
 
-  it('dispose() durante "Traduzir seleção": nada além do que já saiu e o popup não é fechado de novo', async () => {
+  // Decisão do coordenador (achado P2 do reviewer): o CLIQUE do usuário já foi o
+  // comando. Se o popup fecha durante a injeção (perdeu o foco), o comando que
+  // ele pediu ainda sai, como sempre foi com `start` e `resume`; "fechar o popup
+  // não comanda nada" quer dizer que o fechamento em si não cancela nem inicia
+  // nada, e não que desfaz um pedido já feito. O que NÃO acontece é fechar de
+  // novo o popup (já está fechado).
+  it('dispose() durante "Traduzir seleção": o comando já pedido ainda sai e o popup não é fechado de novo', async () => {
     const h = setUp();
     await h.controller.open();
     let release: (value: unknown) => void = () => undefined;
@@ -1158,9 +1164,34 @@ describe('popup: fechar o popup não comanda nada (ADR-020)', () => {
     h.controller.dispose();
     release({ ok: true, documentId: 'DOC-1' });
     await pending;
-    // O inject já tinha saído; depois do dispose nenhum comando é enviado.
-    expect(h.calls).toEqual(['get-state:7', 'inject:7']);
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'translate-selection:7']);
     expect(h.onSelectionStarted).not.toHaveBeenCalled();
+  });
+
+  it('dispose() durante a injeção de "Traduzir": o start que o clique pediu ainda sai (comportamento original)', async () => {
+    const h = setUp();
+    await h.controller.open();
+    let release: (value: unknown) => void = () => undefined;
+    h.injectWith(() => new Promise((resolve) => (release = resolve)));
+    const pending = h.controller.translate();
+    await settle();
+    h.controller.dispose();
+    release({ ok: true, documentId: 'DOC-1' });
+    await pending;
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'start:7']);
+  });
+
+  it('dispose() durante a injeção de "Continuar": o resume que o clique pediu ainda sai', async () => {
+    const h = setUp();
+    await h.controller.open();
+    let release: (value: unknown) => void = () => undefined;
+    h.injectWith(() => new Promise((resolve) => (release = resolve)));
+    const pending = h.controller.resume();
+    await settle();
+    h.controller.dispose();
+    release({ ok: true, documentId: 'DOC-1' });
+    await pending;
+    expect(h.calls).toEqual(['get-state:7', 'inject:7', 'resume:7']);
   });
 });
 
