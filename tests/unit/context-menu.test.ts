@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ACTION_DEFAULT_TITLE,
   CONTEXT_MENU_ITEMS,
   MENU_ID_PAGE,
   MENU_ID_SELECTION,
@@ -69,6 +70,16 @@ describe('CONTEXT_MENU_ITEMS', () => {
 
   it('não restringem por documentUrlPatterns (o filtro de URL é do injetor)', () => {
     for (const item of CONTEXT_MENU_ITEMS) expect(item).not.toHaveProperty('documentUrlPatterns');
+  });
+});
+
+describe('ACTION_DEFAULT_TITLE', () => {
+  it('é igual ao default_title do manifesto', async () => {
+    const { readFileSync } = await import('node:fs');
+    const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8')) as {
+      action: { default_title: string };
+    };
+    expect(ACTION_DEFAULT_TITLE).toBe(manifest.action.default_title);
   });
 });
 

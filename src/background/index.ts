@@ -2,7 +2,11 @@ import { createOllamaTranslationProvider } from '../core/ollama-translation-prov
 import { createSettingsRepository } from '../storage/settings-repository';
 import { restrictToTrustedContexts } from '../storage/storage-access';
 import { PAGE_COMMAND_MESSAGE_TYPE, PAGE_INJECT_MESSAGE_TYPE } from '../shared/page-control';
-import { createContextMenuClickHandler, installContextMenus } from './context-menu';
+import {
+  ACTION_DEFAULT_TITLE,
+  createContextMenuClickHandler,
+  installContextMenus,
+} from './context-menu';
 import { createInjectHandler, createInjectionRegistry } from './injection';
 import { createMessageHandler, isHandledMessage } from './message-router';
 import { createPageJobHandler } from './page-job';
@@ -67,7 +71,8 @@ chrome.runtime.onInstalled.addListener(() => {
 
 const clearFeedback = (tabId: number): void => {
   void chrome.action.setBadgeText({ tabId, text: '' }).catch(() => undefined);
-  void chrome.action.setTitle({ tabId, title: '' }).catch(() => undefined);
+  // Valor explícito (o `default_title` do manifesto): '' pode deixar o tooltip vazio.
+  void chrome.action.setTitle({ tabId, title: ACTION_DEFAULT_TITLE }).catch(() => undefined);
 };
 const handleMenuClick = createContextMenuClickHandler({
   inject: (tabId) => injectPage({ type: PAGE_INJECT_MESSAGE_TYPE, tabId }),
@@ -80,7 +85,9 @@ const handleMenuClick = createContextMenuClickHandler({
     ),
   showFeedback: (tabId, message) => {
     void chrome.action.setBadgeText({ tabId, text: '!' }).catch(() => undefined);
-    void chrome.action.setTitle({ tabId, title: `Lerium: ${message}` }).catch(() => undefined);
+    void chrome.action
+      .setTitle({ tabId, title: `${ACTION_DEFAULT_TITLE}: ${message}` })
+      .catch(() => undefined);
   },
   clearFeedback,
 });

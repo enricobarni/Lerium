@@ -21,6 +21,9 @@ import {
  * `activeTab` à aba, então o injetor funciona sem o popup.
  */
 
+/** Mesmo valor de `action.default_title` do manifesto; restaura o tooltip ao limpar o aviso. */
+export const ACTION_DEFAULT_TITLE = 'Lerium';
+
 export const MENU_ID_SELECTION = 'lerium-translate-selection';
 export const MENU_ID_PAGE = 'lerium-translate-page';
 
