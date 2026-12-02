@@ -23,10 +23,11 @@
   aceita, o indicador que reabre no erro e o `resume` (Continuar e Tentar de
   novo). **Pronta localmente:** `feat/selection-translation` (Traduzir
   seleção pelo popup, com balão), revisada por verifier, reviewer e security.
-  A ADR-021 (permissão `contextMenus`) segue **proposta**, a confirmar na
-  documentação do Chrome. Falta o menu de contexto e o Gate da Fase 6.
-- **Estado do repositório:** `main` em `e33c6b3`; sem worktrees de agentes;
-  na branch da seleção: 2401 testes (55 arquivos), lint, typecheck e build
+  A seleção foi mesclada (PR #35). **Menu de contexto** pronto em
+  `feat/context-menus` (ADR-021 aceita, permissão `contextMenus`). Falta o
+  Gate da Fase 6.
+- **Estado do repositório:** `main` em `27cf8fb`; sem worktrees de agentes;
+  na branch do menu: 2420 testes (56 arquivos), lint, typecheck e build
   com código 0; E2E só no CI.
 - **Combinado na sessão de 01/12/2026:** medir o Gate, publicar a `0.3.0`
   (merge, tag e release feitos pelo responsável), planejar a Fase 6 e
@@ -44,16 +45,16 @@ o HTML byte a byte.
 
 Documentos de referência (o plano prevalece em conflito):
 
-| Documento | Para quê |
-|---|---|
-| [PLAN.md](PLAN.md) | Contrato: requisitos RF01–RF07, roadmap por fases, regras de Git |
-| [SCOPE.md](SCOPE.md) | Escopo do MVP, licença da referência (não confirmada) |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Camadas e fluxo MV3 |
-| [DECISIONS.md](DECISIONS.md) | ADR-001 a ADR-021 (004 parcial e 021 ainda propostas) |
-| [TEST_PLAN.md](TEST_PLAN.md) | Estratégia, smoke manual, roteiros de medição |
-| [PROGRESS.md](PROGRESS.md) | Histórico real de cada branch, com hashes e validações |
+| Documento                          | Para quê                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------ |
+| [PLAN.md](PLAN.md)                 | Contrato: requisitos RF01–RF07, roadmap por fases, regras de Git         |
+| [SCOPE.md](SCOPE.md)               | Escopo do MVP, licença da referência (não confirmada)                    |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Camadas e fluxo MV3                                                      |
+| [DECISIONS.md](DECISIONS.md)       | ADR-001 a ADR-021 (004 parcial e 021 ainda propostas)                    |
+| [TEST_PLAN.md](TEST_PLAN.md)       | Estratégia, smoke manual, roteiros de medição                            |
+| [PROGRESS.md](PROGRESS.md)         | Histórico real de cada branch, com hashes e validações                   |
 | [../CHANGELOG.md](../CHANGELOG.md) | Mudanças por versão (`[0.3.0]` tem a Fase 5; `[Não lançado]` está vazio) |
-| [../AGENTS.md](../AGENTS.md) | Regras para agentes (resumo do plano) |
+| [../AGENTS.md](../AGENTS.md)       | Regras para agentes (resumo do plano)                                    |
 
 ## 3. Arquitetura em uma página
 
@@ -86,13 +87,13 @@ popup (src/popup) ──page:inject──▶ service worker (src/background)
 
 Números que regem o comportamento:
 
-| Constante | Valor | Onde | Por quê |
-|---|---|---|---|
-| `MAX_UNITS_IN_FLIGHT` | 1 | `src/shared/page-messages.ts` | 4 simultâneas só ganharam 4,3% no CPU do responsável (ADR-015) |
-| `PREEMPT_DEBOUNCE_MS` | 500 | `src/content/job-runner.ts` | Interrompe a unidade fora da tela se o visível espera ≥ 500 ms (ADR-017) |
-| `MAX_ZONE_MEASURES_PER_FRAME` | 64 | `src/content/segment-zone-tracker.ts` | Teto de medições por quadro em blocos com `<br>` (ADR-018) |
-| `AUTO_HIDE_MS` | 5000 | `src/content/progress-overlay.ts` | Indicador some 5 s depois do sucesso (ADR-019) |
-| `MAX_SEGMENT_CHARS` | 6000 | `src/core/text-limits.ts` | Teto por segmento |
+| Constante                     | Valor | Onde                                  | Por quê                                                                  |
+| ----------------------------- | ----- | ------------------------------------- | ------------------------------------------------------------------------ |
+| `MAX_UNITS_IN_FLIGHT`         | 1     | `src/shared/page-messages.ts`         | 4 simultâneas só ganharam 4,3% no CPU do responsável (ADR-015)           |
+| `PREEMPT_DEBOUNCE_MS`         | 500   | `src/content/job-runner.ts`           | Interrompe a unidade fora da tela se o visível espera ≥ 500 ms (ADR-017) |
+| `MAX_ZONE_MEASURES_PER_FRAME` | 64    | `src/content/segment-zone-tracker.ts` | Teto de medições por quadro em blocos com `<br>` (ADR-018)               |
+| `AUTO_HIDE_MS`                | 5000  | `src/content/progress-overlay.ts`     | Indicador some 5 s depois do sucesso (ADR-019)                           |
+| `MAX_SEGMENT_CHARS`           | 6000  | `src/core/text-limits.ts`             | Teto por segmento                                                        |
 
 Medido no hardware do responsável (i5-13420H, só CPU): 3–8 s por parágrafo;
 `firstVisibleMs` 2–4 s e `visibleLatency` 3–5 s no Chrome real.
@@ -154,10 +155,10 @@ seleção e na de menu):
    correção depois de duas rodadas de revisão. Limitações aceitas e o que só o Chrome real
    confirma: ADR-005, adendo "Ajustes da implementação e limitações
    conhecidas". Falta o smoke no Chrome real.
-4. `feat/context-menus`, depois da seleção. **Antes**, conferir na
-   documentação do Chrome os pontos da ADR-021 (o clique no menu concede
-   `activeTab`? a permissão gera aviso? `documentUrlPatterns` pede host?), e
-   explicar ao responsável a mudança de manifesto.
+4. ~~`feat/context-menus`~~: feita (ADR-021 aceita). A documentação do
+   Chrome confirmou que o clique no menu concede `activeTab`, que
+   `contextMenus` não gera aviso e que `documentUrlPatterns` só filtra.
+   Falta o smoke no Chrome real (ver "Ainda não confirmado" na ADR-021).
 5. `test/phase-6-gate`; a `0.4.0` é decisão do responsável (D10).
 
 Fora da Fase 6: cache de trechos, SPA, domínios excluídos, opção para desligar
@@ -167,19 +168,19 @@ e entrega do MVP).
 
 ## 5. Pendências registradas
 
-| Pendência | Origem | Destino |
-|---|---|---|
-| Indicador com Dark Reader, tema escuro e leitor de tela; memória do modelo no Ollama; indicador no erro | Gate da Fase 5 | Seção 4.1 (ressalvas abertas) |
-| Depois de “Fechar”, o indicador ignora tudo até um novo início, inclusive um erro posterior (`progress-overlay.ts:513`) | Gate da Fase 5 | Corrigido em `fix/overlay-error-after-close` (ADR-020); falta conferir no Chrome real com um erro verdadeiro |
-| Cache de segmentos repetidos (“não retraduzir o inalterado”, do plano) | Fase 5 | Adiado para as Fases 6/7, aprovado pelo responsável |
-| Interrupção com duas abas traduzindo: o semáforo é global, a interrupção só olha a própria aba | ADR-017 | Limitação aceita; rever na Fase 7 |
-| Opção para desligar o indicador | ADR-019 | P1 |
-| ADR-004 (identidade de job/documento) com decisão só parcial; ADR-021 (`contextMenus`) proposta | Fase 0 / Fase 6 | ADR-004 na Fase 7; ADR-021 vira Aceita em `feat/context-menus` |
-| Confirmar na documentação do Chrome: clique no menu e `activeTab`, aviso de `contextMenus`, `documentUrlPatterns` | ADR-021 | Antes de `feat/context-menus` |
-| Balão da seleção: a seleção sobrevive ao clicar nele? Dark Reader, tema escuro e leitor de tela | ADR-005 | Smoke manual no Chrome real, na branch de seleção |
-| `ARCHITECTURE.md` e `SCOPE.md` ainda listam como abertas decisões já tomadas (ADR-002, ADR-003, CORS) | Revisão de 01/12/2026 | Corrigir quando alguém tocar nesses arquivos |
-| Licença da extensão de referência não confirmada | SCOPE.md | Só comportamento observável; nunca copiar código |
-| Um E2E de cancelamento levou 29,4 s uma vez, perto do limite | Fase 5 | Observar; não se repetiu |
+| Pendência                                                                                                                                    | Origem                | Destino                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Indicador com Dark Reader, tema escuro e leitor de tela; memória do modelo no Ollama; indicador no erro                                      | Gate da Fase 5        | Seção 4.1 (ressalvas abertas)                                                                                |
+| Depois de “Fechar”, o indicador ignora tudo até um novo início, inclusive um erro posterior (`progress-overlay.ts:513`)                      | Gate da Fase 5        | Corrigido em `fix/overlay-error-after-close` (ADR-020); falta conferir no Chrome real com um erro verdadeiro |
+| Cache de segmentos repetidos (“não retraduzir o inalterado”, do plano)                                                                       | Fase 5                | Adiado para as Fases 6/7, aprovado pelo responsável                                                          |
+| Interrupção com duas abas traduzindo: o semáforo é global, a interrupção só olha a própria aba                                               | ADR-017               | Limitação aceita; rever na Fase 7                                                                            |
+| Opção para desligar o indicador                                                                                                              | ADR-019               | P1                                                                                                           |
+| ADR-004 (identidade de job/documento) com decisão só parcial                                                                                 | Fase 0                | Fase 7                                                                                                       |
+| Menu de contexto no Chrome real: `sender.url` do service worker aceito pelo content script, tooltip do ícone após o aviso, seleção em iframe | ADR-021               | Smoke manual                                                                                                 |
+| Balão da seleção: a seleção sobrevive ao clicar nele? Dark Reader, tema escuro e leitor de tela                                              | ADR-005               | Smoke manual no Chrome real, na branch de seleção                                                            |
+| `ARCHITECTURE.md` e `SCOPE.md` ainda listam como abertas decisões já tomadas (ADR-002, ADR-003, CORS)                                        | Revisão de 01/12/2026 | Corrigir quando alguém tocar nesses arquivos                                                                 |
+| Licença da extensão de referência não confirmada                                                                                             | SCOPE.md              | Só comportamento observável; nunca copiar código                                                             |
+| Um E2E de cancelamento levou 29,4 s uma vez, perto do limite                                                                                 | Fase 5                | Observar; não se repetiu                                                                                     |
 
 ## 6. Como o trabalho é conduzido
 
@@ -233,14 +234,14 @@ e entrega do MVP).
 
 ### Comandos
 
-| Comando | O que faz |
-|---|---|
-| `npm run lint` | ESLint + Prettier |
-| `npm run typecheck` | `tsc` nos quatro tsconfig |
-| `npm test` | Vitest (unitários em node, integração em jsdom) |
-| `npm run build` | Vite (páginas + `content.js` IIFE) + `scripts/verify-dist.mjs` |
-| `npm run test:e2e` | Playwright + Chromium com mock do Ollama |
-| `npm run test:manual` | Modelo real, opt-in |
+| Comando               | O que faz                                                      |
+| --------------------- | -------------------------------------------------------------- |
+| `npm run lint`        | ESLint + Prettier                                              |
+| `npm run typecheck`   | `tsc` nos quatro tsconfig                                      |
+| `npm test`            | Vitest (unitários em node, integração em jsdom)                |
+| `npm run build`       | Vite (páginas + `content.js` IIFE) + `scripts/verify-dist.mjs` |
+| `npm run test:e2e`    | Playwright + Chromium com mock do Ollama                       |
+| `npm run test:manual` | Modelo real, opt-in                                            |
 
 ## 7. Lições aprendidas (evitam retrabalho)
 
@@ -271,15 +272,15 @@ e entrega do MVP).
 
 ## 8. Linha do tempo (PRs)
 
-| Fase | PRs | Entrega |
-|---|---|---|
-| 0 | #1–#4 | Escopo, arquitetura, guia de agentes, licença MIT |
-| 1 | #5–#8 | Configuração do Claude Code, fundação TS/Vite/MV3, CI, popup e opções |
-| 2 | #9–#12 | Configurações, descoberta do Ollama, versão 0.1.0 |
-| 3 | #13–#16 | Parser NDJSON, prompt, chat em streaming, provider |
-| 4 | #17–#23 | Coleta, segmentação, aplicação/restauração, protocolo, injeção, tradução pelo popup, versão 0.2.0 |
-| 5 | #24–#28 | Fila com prioridade, viewport, interrupção, blocos com `<br>`, indicador |
-| 5 (Gate e release) | #29–#31 | Passagem de contexto, Gate medido no Chrome real, versão 0.3.0 |
-| 6 | — | Planejada em 01/12/2026 (ADR-005, 020 e 021); código ainda não iniciado |
+| Fase               | PRs     | Entrega                                                                                           |
+| ------------------ | ------- | ------------------------------------------------------------------------------------------------- |
+| 0                  | #1–#4   | Escopo, arquitetura, guia de agentes, licença MIT                                                 |
+| 1                  | #5–#8   | Configuração do Claude Code, fundação TS/Vite/MV3, CI, popup e opções                             |
+| 2                  | #9–#12  | Configurações, descoberta do Ollama, versão 0.1.0                                                 |
+| 3                  | #13–#16 | Parser NDJSON, prompt, chat em streaming, provider                                                |
+| 4                  | #17–#23 | Coleta, segmentação, aplicação/restauração, protocolo, injeção, tradução pelo popup, versão 0.2.0 |
+| 5                  | #24–#28 | Fila com prioridade, viewport, interrupção, blocos com `<br>`, indicador                          |
+| 5 (Gate e release) | #29–#31 | Passagem de contexto, Gate medido no Chrome real, versão 0.3.0                                    |
+| 6                  | —       | Planejada em 01/12/2026 (ADR-005, 020 e 021); código ainda não iniciado                           |
 
 Detalhes, hashes e validações de cada branch: [PROGRESS.md](PROGRESS.md).

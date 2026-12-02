@@ -108,11 +108,11 @@ v1 da ADR-011 sem alteração, 10 fixtures autorais de markup inline
 antes da medição: ≥ 90% de saídas válidas → Opção 3 com o formato; 60–90% →
 Opção 3 registrando a taxa de fallback; < 60% → inline vai nó a nó.
 
-| Formato | Saídas válidas (1ª rodada) |
-|---|---|
-| `<g1>…</g1>` | **73%** (22/30) |
-| `[1]…[/1]` | 67% (18/27; 3 recusados por colisão com nota de rodapé) |
-| `⟦1⟧…⟦/1⟧` | 63% (19/30) |
+| Formato      | Saídas válidas (1ª rodada)                              |
+| ------------ | ------------------------------------------------------- |
+| `<g1>…</g1>` | **73%** (22/30)                                         |
+| `[1]…[/1]`   | 67% (18/27; 3 recusados por colisão com nota de rodapé) |
+| `⟦1⟧…⟦/1⟧`   | 63% (19/30)                                             |
 
 Padrões observados (iguais nos três formatos):
 
@@ -141,8 +141,8 @@ sem nenhuma saída boa recusada por elas.
    - deslocam texto para dentro de um wrapper, como uma frase inteira dentro
      de um `<a>` (`run_growth`);
    - trazem tags HTML que não estavam no texto enviado (`collision`).
-   As expressões regulares do codec são lineares: a versão anterior de uma
-   delas levava 42 s com 2.000 espaços (ReDoS).
+     As expressões regulares do codec são lineares: a versão anterior de uma
+     delas levava 42 s com 2.000 espaços (ReDoS).
 3. Marcadores recusados ou inválidos → tradução nó a nó. Se essa também
    falhar, o original permanece.
 4. Em nenhum caso a tradução é concentrada no primeiro nó, e o texto entra no
@@ -286,7 +286,7 @@ adendo a esta ADR.
   tradução começa, então só o texto de um **resultado** ficou de fora do
   `preventDefault` (o resto do painel e as mensagens fixas continuam
   protegendo a seleção), com `user-select: text` explícito, porque o `all:
-  initial` do `:host` deixa `auto` e uma página com `user-select: none` em
+initial` do `:host` deixa `auto` e uma página com `user-select: none` em
   `html` ou `body` herdaria `none`.
 - **A recusa de campo editável examina o intervalo inteiro**, e não só as
   pontas. Um Ctrl+A ou um arrasto entre parágrafos que atravesse um
@@ -664,20 +664,20 @@ até aqui só rodava no Node.
 - Documento em `designMode` `"on"` (sem diferenciar maiúsculas) devolve `[]`,
   com `Document` ou `Element` como raiz: a página inteira é editável.
 
-| Exclusão (poda da subárvore) | Motivo |
-|---|---|
-| `head` | metadados (`title`, `style`, `script`), não é texto de leitura |
-| `title` (também fora do `head`) | o parser mantém `<title>` no `body`; não é texto de leitura |
-| `script`, `style`, `noscript`, `template` | código, CSS, conteúdo alternativo ou inerte |
-| `code`, `pre`, `kbd`, `samp`, `xmp`, `listing`, `plaintext` | código, saída técnica e elementos obsoletos de texto bruto perderiam sentido traduzidos |
-| `textarea`, `input`, `select`, `option`, `optgroup`, `datalist` | valores de formulário pertencem ao usuário ou ao site |
-| `svg`, `math` | texto posicionado ou semântico; traduzir quebra o desenho ou a fórmula |
-| `iframe`, `object`, `embed`, `canvas`, `video`, `audio` | outro documento ou conteúdo embutido |
+| Exclusão (poda da subárvore)                                                                                | Motivo                                                                                                           |
+| ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `head`                                                                                                      | metadados (`title`, `style`, `script`), não é texto de leitura                                                   |
+| `title` (também fora do `head`)                                                                             | o parser mantém `<title>` no `body`; não é texto de leitura                                                      |
+| `script`, `style`, `noscript`, `template`                                                                   | código, CSS, conteúdo alternativo ou inerte                                                                      |
+| `code`, `pre`, `kbd`, `samp`, `xmp`, `listing`, `plaintext`                                                 | código, saída técnica e elementos obsoletos de texto bruto perderiam sentido traduzidos                          |
+| `textarea`, `input`, `select`, `option`, `optgroup`, `datalist`                                             | valores de formulário pertencem ao usuário ou ao site                                                            |
+| `svg`, `math`                                                                                               | texto posicionado ou semântico; traduzir quebra o desenho ou a fórmula                                           |
+| `iframe`, `object`, `embed`, `canvas`, `video`, `audio`                                                     | outro documento ou conteúdo embutido                                                                             |
 | `contenteditable` com `""`, `true` ou `plaintext-only` no próprio elemento, ou `isContentEditable === true` | campo editável; alterar o texto interfere na edição (a propriedade, do Chromium, é defesa extra; falta no jsdom) |
-| `translate="no"` (sem diferenciar maiúsculas) e classe `notranslate` | opt-out explícito do autor (HTML e convenção comum) |
-| atributo `hidden` (qualquer valor, inclusive `until-found`) | elemento oculto |
-| `style` inline com `display: none` | elemento oculto, detectável sem estilo computado |
-| `[data-lerium-ui]` (`LERIUM_UI_ATTRIBUTE`) | interface do próprio Lerium |
+| `translate="no"` (sem diferenciar maiúsculas) e classe `notranslate`                                        | opt-out explícito do autor (HTML e convenção comum)                                                              |
+| atributo `hidden` (qualquer valor, inclusive `until-found`)                                                 | elemento oculto                                                                                                  |
+| `style` inline com `display: none`                                                                          | elemento oculto, detectável sem estilo computado                                                                 |
+| `[data-lerium-ui]` (`LERIUM_UI_ATTRIBUTE`)                                                                  | interface do próprio Lerium                                                                                      |
 
 - **Poda sem reativação:** um `translate="yes"` ou `contenteditable="false"`
   dentro de uma área excluída continua fora. Simplifica a regra e erra para o
@@ -939,11 +939,11 @@ global de requisições, inclusive entre abas.
 da medição: menor concorrência com tempo total ≥ 15% menor que 1, primeiro
 resultado no máximo 25% pior e sem falhas; senão 1.
 
-| Simultâneas | Total (mediana) | Primeiro | Latência p50 | Falhas |
-|---|---|---|---|---|
-| 1 (5 rodadas) | 97,4 s | 8,6 s | 8,0 s | 0 |
-| 2 (3 rodadas) | 102,0 s (−3,9% sobre 106,1 s) | 12,0 s | 23,6 s | 0 |
-| 4 (5 rodadas) | 93,2 s (−4,3%) | 8,5 s | 44,7 s | 0 |
+| Simultâneas   | Total (mediana)               | Primeiro | Latência p50 | Falhas |
+| ------------- | ----------------------------- | -------- | ------------ | ------ |
+| 1 (5 rodadas) | 97,4 s                        | 8,6 s    | 8,0 s        | 0      |
+| 2 (3 rodadas) | 102,0 s (−3,9% sobre 106,1 s) | 12,0 s   | 23,6 s       | 0      |
+| 4 (5 rodadas) | 93,2 s (−4,3%)                | 8,5 s    | 44,7 s       | 0      |
 
 Uma rodada anterior com 3 amostras deu −15,4% para 4 simultâneas, em cima do
 limite; repetida com 5 amostras e a regra inalterada, caiu para −4,3%.
@@ -1108,7 +1108,7 @@ depois de rolar até R20, o próximo pedido era R02.
   tela?); `scroll` e `resize` passivos, no mundo isolado, só agendam uma
   passada por `requestAnimationFrame`; a passada faz busca binária pela ordem
   de documento até o primeiro trecho com `bottom > 0`, caminha até `2 ×
-  viewport` e respeita um teto de 64 medidas por quadro, revezando os blocos
+viewport` e respeita um teto de 64 medidas por quadro, revezando os blocos
   e continuando no quadro seguinte. Trechos acima do primeiro visível viram
   `out` sem medir. Só rolagem do documento ou de um contêiner que contém o
   bloco provoca nova medição.
@@ -1232,9 +1232,10 @@ dismissed) return;`).
 
 ## ADR-021 — Permissão `contextMenus` para os menus de contexto
 
-**Status:** Proposta. Aprovada em princípio pelo responsável em 01/12/2026;
-vira **Aceita** em `feat/context-menus`, depois de conferir na documentação do
-Chrome os pontos marcados como não confirmados abaixo.
+**Status:** Aceita em 01/12/2026, em `feat/context-menus`. Aprovada em
+princípio pelo responsável no mesmo dia; os três primeiros pontos que estavam
+"não confirmados" foram conferidos na documentação oficial do Chrome (abaixo).
+O quarto e o comportamento no Chrome real dependem do smoke manual.
 
 **Contexto.** O RF02 e a Fase 6 pedem menus de contexto para traduzir a
 seleção e a página. O menu nativo do Chrome só existe com a permissão
@@ -1264,15 +1265,45 @@ exata) e `scripts/verify-dist.mjs` (`EXPECTED_PERMISSIONS`).
 - **Rejeitada:** atalho de teclado (`commands`), que não atende o RF02 e
   acrescenta uma chave ao manifesto.
 
-**Não confirmado (conferir na documentação do Chrome e no smoke manual antes
-de aceitar):**
+**Conferido na documentação oficial (developer.chrome.com, 01/12/2026):**
 
-- se clicar num item do menu de contexto concede `activeTab` (decide se a
-  injeção funciona sem o popup);
-- se `contextMenus` gera aviso na instalação ou na atualização;
-- se `documentUrlPatterns` é só filtro do item, sem exigir permissão de host;
+- **Executar um item do menu de contexto concede `activeTab`** à aba (página
+  "The activeTab permission", lista de gestos). Por isso o injetor funciona
+  sem o popup.
+- **`contextMenus` não aparece com aviso** na lista oficial de permissões
+  ("Permissions", `permissions-list`); `activeTab`, ao contrário de
+  `<all_urls>`, também não mostra aviso.
+- **`documentUrlPatterns` só filtra** em quais documentos o item aparece. Os
+  itens não o usam: o filtro de URL e de permissão fica no injetor.
+
+**Implementação** (`src/background/context-menu.ts`, `src/background/index.ts`):
+
+- O clique do item de página consulta o estado (`get-state`) e só inicia se
+  estiver parada (`idle`) ou retoma se `cancelled`/`error`; traduzindo ou já
+  traduzida, não faz nada. O menu não refaz trabalho em andamento nem concluído.
+- Seleção dentro de um iframe é recusada com aviso: o content script só existe
+  no quadro principal (ADR-010). "Traduzir página" no menu de um iframe traduz o
+  quadro principal.
+- Aviso sem popup: distintivo `!` e título da ação da aba (`Lerium: <texto
+fixo>`), apagados a cada novo clique e a cada carregamento da aba. O título é
+  restaurado com o valor explícito do `default_title`, não com `''`.
+- O menu usa títulos fixos, sem `%s`: o texto selecionado nunca aparece no
+  menu nem é lido pelo service worker (`info.selectionText` não é usado).
+
+**Ainda não confirmado (smoke manual no Chrome real):**
+
 - se o remetente do service worker (`sender.url`) satisfaz a confiança do
-  content script (`src/content/controller.ts`).
+  content script (`src/content/controller.ts`); se não satisfizer, o comando é
+  descartado e aparece o aviso de falha (falha segura);
+- se o tooltip do ícone volta ao normal depois do aviso e de uma navegação;
+- o comportamento do menu com seleção dentro de um iframe;
+- como o menu nativo se comporta sob o Playwright (não há E2E do menu).
+
+**Limitações aceitas (revisão de 01/12/2026):** `tabs.onUpdated` acorda o
+service worker a cada carregamento de aba para limpar o aviso; o envio do
+comando não usa `documentId` (uma navegação entre a injeção e o envio vira erro
+tratado ou age no documento novo com o mesmo gesto); a ligação em `index.ts`
+não tem teste automatizado.
 
 **Consequências.**
 

@@ -10,6 +10,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 - **Traduzir seleção:** selecione um trecho da página, abra o popup do Lerium e clique em **Traduzir seleção**. A tradução aparece num balão no canto inferior esquerdo da página, que você fecha com **Fechar** ou **Esc**. Não traduz texto de campos editáveis (nem uma seleção que passe por um), código nem seleções acima de 6000 caracteres, e diz o motivo ([ADR-005](docs/DECISIONS.md)).
 
+- **Menu de contexto:** clique com o botão direito numa seleção para **Traduzir seleção**, ou na página para **Traduzir página**, sem abrir o popup. A página só começa ou continua; não refaz o que já está traduzido ou em andamento. Se algo falhar, o ícone da extensão mostra `!` e o texto do problema ao passar o mouse. Exige a permissão nova `contextMenus`, que não pede acesso a sites e não gera aviso de instalação ([ADR-021](docs/DECISIONS.md)).
+
 - Depois de cancelar uma tradução ou de um erro, o popup oferece **Continuar** ou **Tentar de novo**, que retomam de onde pararam sem retraduzir o que já está traduzido. **Traduzir** continua recomeçando do zero ([ADR-020](docs/DECISIONS.md)).
 
 ### Corrigido
