@@ -247,6 +247,112 @@ describe('recusas (sem abrir Port)', () => {
     expect(h.runner.getState()).toEqual({ status: 'translating' });
   });
 
+  describe('campo editável no MEIO da seleção (achado de segurança da ADR-005)', () => {
+    /** Seleção com `Range` real: as pontas são texto comum, e o que há entre elas conta. */
+    function acrossFields(middle: () => HTMLElement): { h: Harness; field: HTMLElement } {
+      const h = setup();
+      const before = textIn(el('p'), 'Início do trecho.');
+      const field = middle();
+      const after = textIn(el('p'), 'Fim do trecho.');
+      const range = document.createRange();
+      range.setStart(before, 0);
+      range.setEnd(after, after.length);
+      h.setSelection({
+        toString: () => 'Início do trecho. rascunho Fim do trecho.',
+        anchorNode: before,
+        focusNode: after,
+        rangeCount: 1,
+        getRangeAt: () => range,
+      });
+      return { h, field };
+    }
+
+    it.each([
+      ['contenteditable', () => el('div', { contenteditable: 'true' })],
+      ['contenteditable vazio', () => el('div', { contenteditable: '' })],
+      ['contenteditable plaintext-only', () => el('div', { contenteditable: 'plaintext-only' })],
+      ['textarea', () => el('textarea')],
+      ['input', () => el('input')],
+      ['input de senha', () => el('input', { type: 'password' })],
+      ['select', () => el('select')],
+    ])('um %s entre as pontas = editable, sem abrir Port', (_name, make) => {
+      const { h } = acrossFields(make);
+      h.runner.translateSelection();
+      expect(h.runner.getState()).toEqual({ status: 'refused', reason: 'editable' });
+      expect(h.connect).not.toHaveBeenCalled();
+    });
+
+    it('contenteditable="false" entre as pontas NÃO recusa (não é editável)', () => {
+      const { h } = acrossFields(() => el('div', { contenteditable: 'false' }));
+      h.runner.translateSelection();
+      expect(h.runner.getState()).toEqual({ status: 'translating' });
+    });
+
+    it('campo editável FORA do intervalo selecionado não recusa', () => {
+      const h = setup();
+      const only = textIn(el('p'), 'Só este parágrafo.');
+      el('textarea'); // depois da seleção
+      const range = document.createRange();
+      range.setStart(only, 0);
+      range.setEnd(only, only.length);
+      h.setSelection({
+        toString: () => 'Só este parágrafo.',
+        anchorNode: only,
+        focusNode: only,
+        rangeCount: 1,
+        getRangeAt: () => range,
+      });
+      h.runner.translateSelection();
+      expect(h.runner.getState()).toEqual({ status: 'translating' });
+    });
+
+    it('elemento ativo é o host de um Shadow DOM ABERTO cujo campo real está focado = editable', () => {
+      const h = selectPlain('texto de uma página com componente web');
+      const host = el('div');
+      const shadow = host.attachShadow({ mode: 'open' });
+      const field = document.createElement('input');
+      shadow.append(field);
+      // O navegador retargeta `document.activeElement` para o host; o campo real
+      // só aparece em `shadowRoot.activeElement`.
+      Object.defineProperty(shadow, 'activeElement', { value: field, configurable: true });
+      h.setActive(host);
+      h.runner.translateSelection();
+      expect(h.runner.getState()).toEqual({ status: 'refused', reason: 'editable' });
+      expect(h.connect).not.toHaveBeenCalled();
+    });
+
+    it('host de Shadow DOM aberto sem campo focado não recusa', () => {
+      const h = selectPlain('texto de uma página com componente web');
+      const host = el('div');
+      host.attachShadow({ mode: 'open' }).append(document.createElement('span'));
+      h.setActive(host);
+      h.runner.translateSelection();
+      expect(h.runner.getState()).toEqual({ status: 'translating' });
+    });
+  });
+
+  it('randomUUID que lança: nenhuma Port é aberta e o estado é error interrupted', () => {
+    // O id é gerado ANTES de abrir a Port: se falhasse depois, ficaria uma Port
+    // aberta sem job (achado P3 do reviewer).
+    const connect = vi.fn((name: string) => createFakePort(name).port);
+    const runner = createSelectionRunner({
+      getSelection: () => {
+        const node = textIn(el('p'), 'texto normal');
+        return fakeSelection('texto normal', node);
+      },
+      getActiveElement: () => null,
+      connect: (name) => connect(name) as PortLike,
+      randomUUID: () => {
+        throw new Error('sem contexto seguro');
+      },
+      setInterval: () => 0,
+      clearInterval: () => undefined,
+    });
+    runner.translateSelection();
+    expect(runner.getState()).toEqual({ status: 'error', error: 'interrupted' });
+    expect(connect).not.toHaveBeenCalled();
+  });
+
   it.each([['pre'], ['code'], ['script']])('seleção dentro de <%s> = excluded', (tag) => {
     const h = setup();
     const host = el(tag);

@@ -71,16 +71,27 @@ export type SelectionState =
   | { readonly status: 'error'; readonly error: SelectionErrorCode }
   | { readonly status: 'refused'; readonly reason: SelectionRefusalReason };
 
+/** Subconjunto de `Range` usado aqui; o `Range` real do DOM o satisfaz. */
+export interface RangeLike {
+  readonly commonAncestorContainer: Node;
+  /**
+   * Opcional só para simplificar dublês de teste; o `Range` real sempre o tem.
+   * É ele que permite ver o que há ENTRE as pontas da seleção.
+   */
+  intersectsNode?(node: Node): boolean;
+}
+
 /**
- * Subconjunto de `Selection` usado aqui. Os nós extremos e o ancestral comum
- * decidem se a seleção toca área editável ou excluída.
+ * Subconjunto de `Selection` usado aqui. Os nós extremos, o ancestral comum e
+ * o que o intervalo atravessa decidem se a seleção toca área editável ou
+ * excluída.
  */
 export interface SelectionLike {
   toString(): string;
   readonly anchorNode: Node | null;
   readonly focusNode: Node | null;
   readonly rangeCount: number;
-  getRangeAt(index: number): { readonly commonAncestorContainer: Node };
+  getRangeAt(index: number): RangeLike;
 }
 
 export interface SelectionRunnerDeps {
@@ -145,6 +156,49 @@ function isEditableElementOrAncestor(element: Element): boolean {
     if (isFormControl(current) || isSelfEditable(current)) return true;
   }
   return false;
+}
+
+/**
+ * O intervalo selecionado ATRAVESSA algum campo editável ou de formulário?
+ *
+ * Âncora, foco e ancestral comum não bastam: num Ctrl+A, ou ao arrastar de um
+ * parágrafo até outro, as pontas são texto comum e um `<div contenteditable>`
+ * (rascunho de e-mail ou de comentário) no meio entra no texto selecionado.
+ * `intersectsNode` olha tudo o que o intervalo cobre. Escolha conservadora: na
+ * dúvida, recusa. Um campo fora do intervalo não conta.
+ */
+function rangeCrossesEditable(range: RangeLike): boolean {
+  if (typeof range.intersectsNode !== 'function') return false;
+  const container = range.commonAncestorContainer;
+  // Ctrl+A pode dar o próprio documento como ancestral comum.
+  const root =
+    container.nodeType === 9 ? (container as Document).documentElement : elementOf(container);
+  if (root === null) return false;
+  for (const candidate of root.querySelectorAll('input, textarea, select, [contenteditable]')) {
+    if (
+      (isFormControl(candidate) || isSelfEditable(candidate)) &&
+      range.intersectsNode(candidate)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * O elemento que de fato tem o foco. Dentro de um Shadow DOM ABERTO o navegador
+ * mostra o host em `document.activeElement`, e o campo real só aparece em
+ * `shadowRoot.activeElement`. Shadow DOM FECHADO não dá para inspecionar
+ * (risco residual aceito, registrado na ADR-005).
+ */
+function deepActiveElement(element: Element | null): Element | null {
+  let current = element;
+  for (let depth = 0; current !== null && depth < 20; depth += 1) {
+    const inner = current.shadowRoot?.activeElement ?? null;
+    if (inner === null) break;
+    current = inner;
+  }
+  return current;
 }
 
 /** O elemento ou algum ancestral é excluído da coleta (code, pre, script, host do Lerium...). */
@@ -259,10 +313,12 @@ export function createSelectionRunner(deps: SelectionRunnerDeps): SelectionRunne
     // O elemento ativo também conta: o texto de um <input>/<textarea> não é nó
     // da página, e pode ser senha ou rascunho. Editável vem antes de excluído,
     // porque `isExcludedElement` também é verdadeiro para editáveis.
-    const activeElement = deps.getActiveElement();
+    const activeElement = deepActiveElement(deps.getActiveElement());
     if (
       elements.some(isEditableElementOrAncestor) ||
-      (activeElement !== null && isEditableElementOrAncestor(activeElement))
+      (activeElement !== null && isEditableElementOrAncestor(activeElement)) ||
+      // O que há ENTRE as pontas também conta (ver `rangeCrossesEditable`).
+      (selection.rangeCount > 0 && rangeCrossesEditable(selection.getRangeAt(0)))
     ) {
       return { reason: 'editable' };
     }
@@ -279,14 +335,19 @@ export function createSelectionRunner(deps: SelectionRunnerDeps): SelectionRunne
 
   const start = (text: string): void => {
     let port: PortLike;
+    let jobId: string;
     try {
+      // O id sai ANTES de abrir a Port: `crypto.randomUUID` exige contexto
+      // seguro e pode lançar; se isso acontecesse depois do `connect`, ficaria
+      // uma Port aberta sem job.
+      jobId = deps.randomUUID();
       port = deps.connect(SELECTION_JOB_PORT_NAME);
     } catch {
       emit({ status: 'error', error: 'interrupted' });
       return;
     }
     const job: ActiveJob = {
-      jobId: deps.randomUUID(),
+      jobId,
       source: text,
       port,
       timer: undefined,
