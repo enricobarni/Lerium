@@ -23,7 +23,11 @@ import type { SelectionRunner, SelectionState } from './selection-runner';
  *   que volta a `idle` e então o balão some).
  * - Esc: ouvido no documento SÓ enquanto o balão está visível, só se confiável,
  *   e sem `preventDefault`/`stopPropagation`: a página também recebe o Esc.
- *   Fase de captura para ainda ouvir se a página parar a propagação.
+ *   Fase de captura reduz a chance de a página engolir o Esc, mas NÃO a impede:
+ *   um ouvinte da página em `window` na captura que chame
+ *   `stopImmediatePropagation` corre antes deste. Só `isTrusted` impede que a
+ *   página FECHE o balão por evento sintético; não que a página o BLOQUEIE
+ *   (sem perda de dado: recarregar resolve). Esc de composição de IME é ignorado.
  * - `mousedown`/`pointerdown` no painel chamam `preventDefault()` para o
  *   navegador não limpar a seleção da página ao clicar no balão, exceto no
  *   botão e no texto de um RESULTADO (que fica selecionável, para copiar a
@@ -128,6 +132,13 @@ export const BALLOON_CSS = `
   overflow-wrap: anywhere;
   word-break: break-word;
   white-space: pre-wrap;
+}
+/* O :host usa \`all: initial\`, que deixa user-select em \`auto\`; e o valor usado
+   de \`auto\` herda \`none\` se a página o puser em html ou body. Sem isto a
+   tradução poderia ficar impossível de selecionar e copiar. */
+.body[data-result="yes"] {
+  user-select: text;
+  -webkit-user-select: text;
 }
 .close {
   flex: none;
@@ -238,6 +249,9 @@ export function createSelectionBalloon(deps: SelectionBalloonDeps): SelectionBal
 
   function onKeydown(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || !isTrusted(event)) return;
+    // O Esc de quem está COMPONDO texto (IME: japonês, chinês...) cancela a
+    // composição; não é um pedido para fechar o balão nem para cancelar o job.
+    if (event.isComposing) return;
     // Sem preventDefault/stopPropagation: a página continua recebendo o Esc.
     deps.onClose();
   }

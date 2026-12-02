@@ -228,6 +228,21 @@ describe('createSelectionBalloon', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('Esc durante composição de IME (isComposing) não fecha o balão nem cancela o job', () => {
+    // O Esc de quem está compondo texto (japonês, chinês...) cancela a composição,
+    // não deve fechar o balão (achado P3 do reviewer).
+    const { balloon, onClose, trustedEvent } = setup();
+    balloon.update(done('x'));
+    const composing = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.body.dispatchEvent(trustedEvent(composing));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('o ouvinte de Esc só existe enquanto visível e sai no dispose', () => {
     const add = vi.spyOn(document, 'addEventListener');
     const remove = vi.spyOn(document, 'removeEventListener');
@@ -377,6 +392,13 @@ describe('createSelectionBalloon', () => {
     expect(BALLOON_CSS).toContain('white-space: pre-wrap');
     expect(BALLOON_CSS).toContain('color-scheme: light dark');
     expect(BALLOON_CSS).toContain('min-height: 24px');
+  });
+
+  it('o texto do resultado declara user-select: text (uma página com user-select: none não o impede)', () => {
+    // `all: initial` no :host deixa `user-select: auto`, e o valor usado de `auto`
+    // herda `none` se a página o puser em html/body. Sem isso a tradução poderia
+    // ficar impossível de copiar (achado do reviewer).
+    expect(BALLOON_CSS).toMatch(/\.body\[data-result="yes"\]\s*\{[^}]*user-select:\s*text/);
   });
 });
 
