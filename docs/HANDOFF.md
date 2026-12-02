@@ -16,17 +16,23 @@
   capítulos com `<br>` e indicador de progresso na página. **Gate medido em
   01/12/2026 e registrado com ressalvas** (seção 4.1 e
   [PROGRESS.md](PROGRESS.md#fase-5--gate-docsphase-5-gate)); PRs #30 e #31.
-- **Fase 6 planejada e com decisões aceitas** (01/12/2026): ver a seção 4.3 e
-  [PROGRESS.md](PROGRESS.md#fase-6--planejamento-docsphase-6-decisions). A
-  ADR-005 está **aceita** (balão na página); a ADR-020 (continuar e erro
-  depois de "Fechar") está aceita; a ADR-021 (permissão `contextMenus`) está
-  **proposta**, a confirmar na documentação do Chrome. Nenhuma linha de
-  código da Fase 6 foi escrita.
-- **Estado do repositório:** `main` em `803a743`; sem worktrees de agentes;
-  2068 testes (48 arquivos) com código 0 e CI verde com E2E no PR #31.
+- **Fase 6 planejada, com decisões aceitas e parte do código pronto**
+  (01/12/2026): ver a seção 4.3 e
+  [PROGRESS.md](PROGRESS.md#fase-6--planejamento-docsphase-6-decisions).
+  **Mesclados** (PRs #32 a #34): ADR-005 aceita (balão na página), ADR-020
+  aceita, o indicador que reabre no erro e o `resume` (Continuar e Tentar de
+  novo). **Pronta localmente:** `feat/selection-translation` (Traduzir
+  seleção pelo popup, com balão), revisada por verifier, reviewer e security.
+  A ADR-021 (permissão `contextMenus`) segue **proposta**, a confirmar na
+  documentação do Chrome. Falta o menu de contexto e o Gate da Fase 6.
+- **Estado do repositório:** `main` em `e33c6b3`; sem worktrees de agentes;
+  na branch da seleção: 2401 testes (55 arquivos), lint, typecheck e build
+  com código 0; E2E só no CI.
 - **Combinado na sessão de 01/12/2026:** medir o Gate, publicar a `0.3.0`
-  (merge, tag e release feitos pelo responsável) e planejar a Fase 6. A
-  próxima sessão começa pela seção 4.3.
+  (merge, tag e release feitos pelo responsável), planejar a Fase 6 e
+  implementá-la até a seleção. Push e PR de cada branch da Fase 6 estão
+  autorizados; o merge é do responsável. A próxima sessão começa pelo item 4
+  da seção 4.3.
 
 ## 2. O produto
 
@@ -142,11 +148,12 @@ seleção e na de menu):
    `resume`). O trabalho foi serial, com um escritor por vez: trabalho
    paralelo em worktrees exige autorização específica do responsável, que não
    foi dada nesta fase.
-3. Falta a seleção, que agora pode ser feita: primeiro a parte que não toca
-   os arquivos do `resume` (Port de seleção em `page-messages.ts` e
-   `page-job.ts`, `selection-runner`, balão), depois a ligação ao popup
-   (`translate-selection` em `page-control.ts`, `controller.ts`, `popup/*` e
-   `page-status-text.ts`).
+3. ~~`feat/selection-translation`~~: feita, em quatro tarefas pequenas
+   (Port de seleção no serviço, `selection-runner`, balão, ligação ao
+   comando `translate-selection` e botão no popup), com 5 commits de
+   correção depois de duas rodadas de revisão. Limitações aceitas e o que só o Chrome real
+   confirma: ADR-005, adendo "Ajustes da implementação e limitações
+   conhecidas". Falta o smoke no Chrome real.
 4. `feat/context-menus`, depois da seleção. **Antes**, conferir na
    documentação do Chrome os pontos da ADR-021 (o clique no menu concede
    `activeTab`? a permissão gera aviso? `documentUrlPatterns` pede host?), e

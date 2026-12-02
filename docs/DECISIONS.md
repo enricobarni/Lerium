@@ -274,6 +274,68 @@ prioridade à seleção no semáforo só será decidido depois de medir.
 - Fora desta decisão (P1): botão "Copiar" no balão, prioridade da seleção no
   semáforo, seleção em vários quadros.
 
+**Ajustes da implementação e limitações conhecidas (01/12/2026).** A decisão
+(balão na página, mesmo motor) não mudou; estes pontos saíram da
+implementação e das revisões independentes (reviewer e security) e valem como
+adendo a esta ADR.
+
+- **O texto de um resultado fica selecionável com o mouse.** A decisão acima
+  dizia que o `pointerdown` usa `preventDefault` para não apagar a seleção da
+  página. Aplicado ao painel inteiro, isso impediria selecionar e copiar a
+  tradução, e o botão "Copiar" é P1. A seleção da página já foi lida quando a
+  tradução começa, então só o texto de um **resultado** ficou de fora do
+  `preventDefault` (o resto do painel e as mensagens fixas continuam
+  protegendo a seleção), com `user-select: text` explícito, porque o `all:
+  initial` do `:host` deixa `auto` e uma página com `user-select: none` em
+  `html` ou `body` herdaria `none`.
+- **A recusa de campo editável examina o intervalo inteiro**, e não só as
+  pontas. Um Ctrl+A ou um arrasto entre parágrafos que atravesse um
+  `contenteditable`, `textarea`, `input` ou `select` é recusado
+  (`Range.intersectsNode`). Um Shadow DOM **aberto** também é examinado: o
+  elemento ativo é o do `shadowRoot.activeElement`, e um campo dentro do
+  shadow de um host que o intervalo cobre (inclusive em shadow aninhado)
+  recusa; o teste é feito no **host**, porque `intersectsNode` devolve
+  `false` para nós de outra árvore. `input` que não carrega texto digitado
+  (`hidden`, `checkbox`, `radio`, botões, `range`, `color`, `file`) **não**
+  recusa; os de digitação (text, search, email, tel, url, number, password,
+  datas) e `textarea`, `select` e `contenteditable` recusam. Escolha
+  conservadora: na dúvida, recusa (uma página com um campo de busca no
+  cabeçalho recusa qualquer Ctrl+A que o cubra, e basta selecionar só o
+  parágrafo). Nesta ordem de verificação: vazia, editável, excluída, longa
+  demais.
+- **Limitações aceitas, sem código:**
+  - Shadow DOM **fechado** não pode ser inspecionado.
+  - Um campo mascarado só por CSS (`-webkit-text-security`) não é detectado.
+  - Um `<pre>`, `<code>` ou `translate="no"` no **meio** de uma seleção (com
+    as pontas em texto comum) segue junto para o modelo; só as pontas e o
+    ancestral comum decidem a recusa "excluída".
+  - O texto selecionado pode conter instruções escondidas (texto invisível) e
+    a saída do modelo ser enganosa. Ela nunca vira HTML, link nem comando; o
+    modelo local não tem rede nem ferramentas, então o dano possível é
+    engenharia social. `checkLetterRatio` detecta lixo ou omissão, não uma
+    frase enganosa de tamanho parecido.
+  - O balão não tem marca que o distinga de um painel desenhado pela página
+    (um painel falso não ganharia mais que texto falso, pois o real não tem
+    links nem botões além de "Fechar").
+  - A página vê o host `div[data-lerium-ui]` aparecer no instante em que o
+    usuário traduz uma seleção, e o tamanho dele cresce com a tradução: um
+    sinal a mais do que o indicador da página inteira (ADR-019). Depois que o
+    usuário seleciona o texto da tradução, a seleção dentro do shadow root
+    pode ficar visível à página por `selectionchange` e pelo evento `copy`
+    (hipótese; só o Chrome real confirma).
+  - O Esc é ouvido na fase de captura, o que reduz mas **não impede** que um
+    ouvinte da página em `window` o bloqueie; o Esc também cancela o job
+    mesmo quando o usuário só queria fechar um modal da página (um Esc de
+    composição de IME é ignorado).
+  - O popup envia o comando que o clique pediu mesmo que perca o foco durante
+    a injeção (como sempre foi com `start` e `resume`).
+- **Não confirmado até o smoke no Chrome real:** a seleção da página sobrevive
+  ao abrir o popup e ao clicar no balão; o que `getSelection().toString()`
+  devolve com `textarea` no meio de uma seleção e com Shadow DOM aberto; o
+  balão acima de um `<dialog>` aberto antes e depois dele; Dark Reader, CSP
+  estrita e leitor de tela; texto invisível com instrução contra o
+  `translategemma:4b` real.
+
 ## ADR-006 — Licença do Lerium
 
 **Status:** Aceita (28/10/2026)

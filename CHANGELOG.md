@@ -8,6 +8,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 
 ### Adicionado
 
+- **Traduzir seleção:** selecione um trecho da página, abra o popup do Lerium e clique em **Traduzir seleção**. A tradução aparece num balão no canto inferior esquerdo da página, que você fecha com **Fechar** ou **Esc**. Não traduz texto de campos editáveis (nem uma seleção que passe por um), código nem seleções acima de 6000 caracteres, e diz o motivo ([ADR-005](docs/DECISIONS.md)).
+
 - Depois de cancelar uma tradução ou de um erro, o popup oferece **Continuar** ou **Tentar de novo**, que retomam de onde pararam sem retraduzir o que já está traduzido. **Traduzir** continua recomeçando do zero ([ADR-020](docs/DECISIONS.md)).
 
 ### Corrigido

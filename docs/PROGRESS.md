@@ -5,9 +5,9 @@
 
 ## Estado atual
 
-- **Fase:** 6 — Seleção, contexto e controles: **planejada** em 01/12/2026, decisões aceitas pelo responsável (ver "Fase 6 — Planejamento" abaixo). A Fase 5 está concluída com ressalvas (Gate registrado) e publicada na `0.3.0`
-- **Tarefa:** PRs empilhados da Fase 6: #32 (`docs/phase-6-decisions`: ADR-005 aceita, ADR-020 e ADR-021), #33 (`fix/overlay-error-after-close`) e `feat/translation-toggle` (`resume`: Continuar e Tentar de novo); em seguida a seleção com balão. Retomar por [HANDOFF.md](HANDOFF.md)
-- **Repositório:** `main` em `803a743` (merge do PR #31, release 0.3.0); sem worktrees. Última validação completa de código: 2068 testes (48 arquivos) com código 0 e CI verde com E2E, no PR #31
+- **Fase:** 6 — Seleção, contexto e controles: planejada em 01/12/2026; **controles (`resume`) e indicador mesclados** (PRs #32 a #34); **seleção implementada** em `feat/selection-translation`; falta o menu de contexto e o Gate. A Fase 5 está concluída com ressalvas e publicada na `0.3.0`
+- **Tarefa:** `feat/selection-translation` pronta localmente, revisada por verifier, reviewer e security (aguarda push e PR); em seguida `feat/context-menus`, que exige conferir a documentação do Chrome e explicar a permissão nova. Retomar por [HANDOFF.md](HANDOFF.md)
+- **Repositório:** `main` em `e33c6b3` (merge do PR #34); sem worktrees. Última validação completa de código, na branch da seleção (`2cd7024`): lint, typecheck, build com código 0 e 2401 testes (55 arquivos); E2E só no CI
 - **Aceite manual de `feat/viewport-priority`** (31/10/2026): `firstVisibleMs` 2–4 s e `visibleLatency` 3–5 s no Chrome real; pausa ocasional da tela com o popup avançando (ver ADR-016)
 - **Fase 4:** concluída — PRs #17–#23 mesclados; Gate cumprido (E2E de ida e volta byte a byte e aceite manual do responsável no Chrome real)
 - **Fase 3:** concluída — PRs #13–#16 mesclados; gate cumprido (18/18 execuções com o modelo real); ADR-011 aceita após conferência do model card pelo responsável
@@ -63,6 +63,53 @@ Conjuntos de escrita que colidem: `feat/translation-toggle` e a ligação da sel
 **Fora da Fase 6:** cache de trechos, SPA e domínios excluídos (Fase 7), permissões opcionais por domínio, detecção automática do idioma de origem, atalho `commands`, opção para desligar o indicador, seleção em vários quadros, mudar `MAX_UNITS_IN_FLIGHT`.
 
 **Validações executadas:** esta branch altera só Markdown; `git diff --check` e lint rodados pelo coordenador (não independentes).
+
+## Fase 6 — `feat/selection-translation`
+
+| Commit | Mensagem |
+|---|---|
+| `1f36552` | `feat(background): adiciona a Port de seleção ao job de página` |
+| `c300a16` | `feat(content): adiciona o leitor da seleção do usuário` |
+| `39dfdf1` | `feat(content): adiciona o balão da tradução de seleção` |
+| `5f24eec` | `feat(content): liga a seleção ao comando translate-selection` |
+| `cb2f413` | `feat(popup): adiciona o botão Traduzir seleção` |
+| `0dc0771` | `fix(content): recusa campo editável no meio da seleção` |
+| `f104fad` | `fix(popup): mantém o comando pedido se o popup fechar na injeção` |
+| `af32cda` | `fix(content): ignora Esc de IME e força user-select no resultado` |
+| `e05179b` | `test(content): exige o balão montado no wiring da seleção` |
+| `2cd7024` | `fix(content): examina Shadow DOM aberto e ignora input sem texto na seleção` |
+| (este commit) | `docs: registra a tradução de seleção da fase 6` |
+
+Terceira branch de código da Fase 6, classe T3 (D3/R2/I3), a partir da `main` em `e33c6b3` (os PRs #32 a #34 já estavam mesclados). Implementa a ADR-005: **Traduzir seleção** pelo popup, com o resultado num balão na página. O menu de contexto **não** faz parte desta branch (branch `feat/context-menus`, com a permissão nova).
+
+**O que foi feito, por tarefa** (um escritor por vez, sem worktrees, porque trabalho paralelo exige autorização específica do responsável):
+
+1. **Serviço** (`page-job.ts`, `page-messages.ts`): Port `lerium:selection-job` atendida pelo mesmo `createPageJobHandler`, com a mesma confiança do remetente, o mesmo semáforo, provider, prompt e limites; o job é indexado por aba **e tipo**, então a seleção não derruba o job da página nem o contrário; o resultado traz `targetLanguage`, opcional e validado, só para o `lang` do balão (valor inválido invalida a mensagem inteira).
+2. **Leitor** (`selection-runner.ts`, novo): lê a seleção na hora da chamada; recusa vazia, em campo editável, em elemento excluído pela coleta e acima de 6000 caracteres, sem truncar; uma unidade `sel-0`, `job:ping` a cada 20 s, só a última solicitação vale, resultado tardio descartado, códigos de erro fechados, nenhum log.
+3. **Balão** (`selection-balloon.ts` e `selection-view.ts`, novos): shadow root fechado, top layer, só `textContent`, `lang` validado, região com nome e anúncio de estado separado, Fechar e Esc (sem `preventDefault`), foco nunca roubado, canto inferior esquerdo para não sobrepor a pílula.
+4. **Ligação** (`selection-wiring.ts` novo, `controller.ts`, `index.ts`, `page-control.ts`; e o popup): comando `translate-selection` com ack (`started` ou `refused` com motivo), tratado só depois da checagem de remetente; botão secundário "Traduzir seleção", visível em todo estado com ações da página (inclusive durante a tradução da página) e oculto em preparando e em página não suportada; `started` fecha o popup, `refused` mostra o motivo sem fechar; resposta sem `selection` é falha de comando.
+
+**Registro de ciclos e processo (honesto):**
+- Tarefa 1: ciclo 0. Tarefa 2: **ciclo 1/2** (o lint acusou formatação do arquivo de teste na primeira rodada, corrigida). Tarefas 3, 4a e 4b: ciclo 0.
+- **Não houve TDD estrito em três tarefas:** o agente do balão escreveu a implementação antes dos testes (declarado); o da 4a implementou o contrato antes dos testes dele; o da 4b viu os unitários falharem, mas leu só o início da saída. Por isso os testes dessas partes foram tratados com mais desconfiança na revisão, e o reviewer procurou testes que passam sem provar nada: achou e foi corrigido (P2-1).
+- O agente da 4a usou **um comando composto não autorizado** (`python3 ... || node -e`) para reescrever um arquivo de teste; declarou. Verifiquei os bytes (0 CR) e o escopo. Briefings seguintes proibiram scripts compostos.
+- O agente do popup **mudou o comportamento de `start` e `resume`** além do pedido (não enviar comando se o popup fechasse na injeção). O reviewer apontou (P2-2); reproduzi: os três testes novos falharam mostrando que `start:7` deixava de sair. Revertido, com testes que travam o comportamento original.
+- Ajuste do coordenador no balão: o texto de um resultado ficou selecionável (ver ADR-005). A expectativa do teste antigo foi alterada de propósito e uma mutação provou que o teste novo detecta a regressão.
+
+**Revisões independentes (HEAD `cb2f413`):**
+- **Verifier** (com `comando; echo "EXIT=$?"` autorizado): lint, typecheck, `npm test` (55 arquivos, 2360/2360) e build com EXIT=0; manifesto, `package*.json`, `scripts/` e `src/core` intactos; `permissions` continua `["activeTab","scripting","storage"]`, sem `contextMenus`, `externally_connectable` nem `web_accessible_resources`; nenhum `innerHTML`, `console.`, `eval(` ou `fetch(` nas linhas adicionadas.
+- **Reviewer:** sem P0 nem P1. P2-1 (testes do wiring passavam com zero balões) e P2-2 (mudança em `start` e `resume`), ambos corrigidos; P3: `randomUUID` depois de `connect` (corrigido), Esc de IME (corrigido), `user-select` (corrigido), comentário da captura (corrigido), seleção que atravessa `<pre>` (registrado na ADR-005), `translateSelection()` depois do `dispose` devolve `started` sem efeito (inalcançável na prática). As alterações em testes existentes foram avaliadas, uma a uma, como legítimas.
+- **Security:** sem bloqueante, "aprovar com ressalvas". **Achado 1 (médio): a recusa de campo editável olhava só as pontas** (um Ctrl+A atravessando um `contenteditable` levava o texto do campo ao modelo): **corrigido** em `0dc0771`, com 9 testes que falharam antes. Achados 2 a 6 (injeção de prompt por texto invisível, página observa o balão, seleção do resultado, Esc bloqueável, falta de marca) **registrados** na ADR-005 como limitações aceitas.
+
+**Segunda rodada de revisão (sobre os 4 commits de correção, HEAD `e05179b`):** o **verifier** (com `EXIT=` observado) deu lint, typecheck, `npm test` (55 arquivos, 2376/2376) e build com código 0, escopo de 7 arquivos, manifesto intacto, 0 CR e nenhum resíduo de mutação. O **reviewer**, que releu a correção de segurança escrita pelo coordenador, achou **sem P0 nem P1**, com a lógica correta nos cenários que tentou quebrar, e deixou: **P2-a** um campo em **Shadow DOM aberto no meio do intervalo** não era detectado (`querySelectorAll` não entra no shadow); **P2-b** falso positivo para `input` sem texto (`hidden`, `checkbox`, botões); P3: `intersectsNode` opcional falhava aberto em silêncio, sem teste de Ctrl+A com o documento nem de campo na borda, e um timer criado depois do `dispose` no popup (inofensivo, limitado a 10 s, não corrigido). Tudo corrigido em `2cd7024`, exceto o timer.
+
+**Descoberta ao escrever esses testes:** com a âncora e o foco no próprio `document` (Ctrl+A), `elementOf` devolvia `null` e a seleção virava "vazia" antes de chegar ao exame do intervalo; é seguro (recusa), mas a mensagem era enganosa e o ramo do documento, que o reviewer julgou coberto, era inalcançável por esse caminho. `elementOf` agora usa o `<html>`.
+
+**Validações executadas no estado final** (código de saída conferido pelo coordenador, um comando por vez, HEAD `2cd7024`): `npm run lint` (0), `typecheck` (0), `test` (55 arquivos, **2401**/2401; eram 2144 na `main`) e `build` (`verify-dist: ok`, `content.js` com 56541 bytes; era 42250). A verificação independente com `EXIT=` cobre o HEAD `e05179b`; **o commit `2cd7024` foi validado só pelo coordenador** (não houve terceira rodada independente).
+
+**Não executado ou não provado:** `npm run test:e2e` (o Ollama do responsável ocupa a porta 11434; fica para o CI); o `index.ts` do content não tem teste (usa `chrome` e `window`); content script antigo real recebendo `translate-selection` (só simulado); tudo o que depende do Chrome real (lista na ADR-005, "Não confirmado").
+
+**Pendências:** smoke no Chrome real da seleção (seleção sobrevive ao abrir o popup e ao clicar no balão; Ctrl+A atravessando um campo; Dark Reader, tema escuro, leitor de tela); `feat/context-menus` (antes, conferir a documentação do Chrome e explicar o manifesto); `test/phase-6-gate`; decidir a `0.4.0` (D10).
 
 ## Fase 6 — `fix/overlay-error-after-close`
 
