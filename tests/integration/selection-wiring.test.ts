@@ -1,7 +1,34 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LERIUM_UI_ATTRIBUTE } from '../../src/content/dom-collector';
 import { createSelectionFeature } from '../../src/content/selection-wiring';
+import {
+  SELECTION_TITLE_REFUSED,
+  SELECTION_TRANSLATING_MESSAGE,
+} from '../../src/shared/page-status-text';
 import type { PortLike } from '../../src/shared/port-like';
+
+/**
+ * Shadow roots criados no teste: o balão usa shadow root FECHADO, então a única
+ * forma de olhar dentro dele é guardar o que `attachShadow` devolve.
+ */
+let roots: ShadowRoot[] = [];
+
+/** Título hoje na tela do balão (o último shadow root criado). */
+const balloonTitle = (): string | null =>
+  roots.at(-1)?.querySelector('.title')?.textContent ?? null;
+
+beforeEach(() => {
+  roots = [];
+  const attach = Element.prototype.attachShadow;
+  vi.spyOn(Element.prototype, 'attachShadow').mockImplementation(function (
+    this: Element,
+    init: ShadowRootInit,
+  ) {
+    const root = attach.call(this, init);
+    roots.push(root);
+    return root;
+  });
+});
 
 /**
  * Feature da seleção (runner + balão reais, Port falsa) montada como em
@@ -80,9 +107,14 @@ describe('createSelectionFeature', () => {
     const { feature, connect } = setup();
     expect(hosts()).toHaveLength(0); // balão só aparece ao traduzir
     feature.translateSelection();
+    // O balão está LIGADO ao runner: apareceu, com o texto de "traduzindo".
+    // (Antes isto só exigia `<= 1`, e passava com zero balões.)
+    expect(hosts()).toHaveLength(1);
+    expect(balloonTitle()).toBe(SELECTION_TRANSLATING_MESSAGE);
     feature.translateSelection();
-    // Uma só feature: mesmo repetindo o comando, há no máximo UM balão no documento.
-    expect(hosts().length).toBeLessThanOrEqual(1);
+    // Uma só feature: mesmo repetindo o comando, continua UM balão no documento.
+    expect(hosts()).toHaveLength(1);
+    expect(roots).toHaveLength(1);
     expect(connect).toHaveBeenCalled();
     feature.dispose();
   });
@@ -98,12 +130,16 @@ describe('createSelectionFeature', () => {
     const { feature, connect } = setup({ selectedText: '' });
     expect(feature.translateSelection()).toEqual({ status: 'refused', reason: 'empty' });
     expect(connect).not.toHaveBeenCalled();
+    // A recusa também aparece no balão (o popup pode estar fechado).
+    expect(hosts()).toHaveLength(1);
+    expect(balloonTitle()).toBe(SELECTION_TITLE_REFUSED);
     feature.dispose();
   });
 
   it('dispose é idempotente, solta o runner e remove o balão', () => {
     const { feature, clearInterval } = setup();
     feature.translateSelection();
+    expect(hosts()).toHaveLength(1); // havia um balão para remover
     feature.dispose();
     expect(clearInterval).toHaveBeenCalled(); // runner descartado cancelou o relógio do job
     expect(hosts()).toHaveLength(0);
