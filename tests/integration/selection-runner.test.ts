@@ -74,7 +74,9 @@ function fakeSelection(
     anchorNode: anchor,
     focusNode: focus,
     rangeCount: anchor === null ? 0 : 1,
-    getRangeAt: () => ({ commonAncestorContainer: anchor as Node }),
+    // Seleção ancorada num único nó: nada entre as pontas (os testes de campo
+    // no meio usam um `Range` real do jsdom).
+    getRangeAt: () => ({ commonAncestorContainer: anchor as Node, intersectsNode: () => false }),
   };
 }
 
@@ -320,6 +322,168 @@ describe('recusas (sem abrir Port)', () => {
       expect(h.runner.getState()).toEqual({ status: 'refused', reason: 'editable' });
       expect(h.connect).not.toHaveBeenCalled();
     });
+
+    it('Ctrl+A: o próprio documento como ancestral comum, com um textarea no corpo = editable', () => {
+      const h = setup();
+      textIn(el('p'), 'Primeiro parágrafo.');
+      el('textarea');
+      textIn(el('p'), 'Último parágrafo.');
+      const range = document.createRange();
+      range.setStart(document, 0);
+      range.setEnd(document, document.childNodes.length);
+      expect(range.commonAncestorContainer.nodeType).toBe(9);
+      h.setSelection({
+        toString: () => 'Primeiro parágrafo. Último parágrafo.',
+        anchorNode: document,
+        focusNode: document,
+        rangeCount: 1,
+        getRangeAt: () => range,
+      });
+      h.runner.translateSelection();
+      expect(h.runner.getState()).toEqual({ status: 'refused', reason: 'editable' });
+      expect(h.connect).not.toHaveBeenCalled();
+    });
+
+    it('campo que só ENCOSTA na borda do intervalo (fica logo depois) não conta', () => {
+      const h = setup();
+      const first = textIn(el('p'), 'Só o primeiro parágrafo.');
+      const field = el('textarea');
+      const range = document.createRange();
+      range.setStart(first, 0);
+      // O intervalo termina EXATAMENTE antes do textarea: não o cobre.
+      range.setEnd(document.body, [...document.body.childNodes].indexOf(field));
+      h.setSelection({
+        toString: () => 'Só o primeiro parágrafo.',
+        anchorNode: first,
+        focusNode: first,
+        rangeCount: 1,
+        getRangeAt: () => range,
+      });
+      h.runner.translateSelection();
+      expect(h.runner.getState()).toEqual({ status: 'translating' });
+    });
+
+    describe('Shadow DOM aberto no MEIO do intervalo', () => {
+      /** Seleção entre dois parágrafos, com um host (com shadow aberto) no meio. */
+      function acrossHost(fill: (shadow: ShadowRoot) => void, { inside = true } = {}): Harness {
+        const h = setup();
+        const before = textIn(el('p'), 'Início do trecho.');
+        const host = el('div');
+        fill(host.attachShadow({ mode: 'open' }));
+        const after = textIn(el('p'), 'Fim do trecho.');
+        const range = document.createRange();
+        range.setStart(before, 0);
+        // `inside = false`: o intervalo acaba ANTES do host, que fica fora.
+        if (inside) range.setEnd(after, after.length);
+        else range.setEnd(document.body, [...document.body.childNodes].indexOf(host));
+        h.setSelection({
+          toString: () => 'Início do trecho. Fim do trecho.',
+          anchorNode: before,
+          focusNode: after,
+          rangeCount: 1,
+          getRangeAt: () => range,
+        });
+        return h;
+      }
+
+      // `Range.intersectsNode` devolve false para nós de OUTRA árvore (o shadow
+      // root), então o teste é feito no HOST, que está na árvore da página.
+      it.each([
+        ['textarea', () => document.createElement('textarea')],
+        ['input', () => document.createElement('input')],
+        [
+          'contenteditable',
+          () => {
+            const div = document.createElement('div');
+            div.setAttribute('contenteditable', 'true');
+            return div;
+          },
+        ],
+      ])('um %s dentro do shadow do host no meio = editable', (_name, make) => {
+        const h = acrossHost((shadow) => shadow.append(make()));
+        h.runner.translateSelection();
+        expect(h.runner.getState()).toEqual({ status: 'refused', reason: 'editable' });
+        expect(h.connect).not.toHaveBeenCalled();
+      });
+
+      it('campo num shadow ANINHADO (shadow dentro de shadow) = editable', () => {
+        const h = acrossHost((shadow) => {
+          const inner = document.createElement('div');
+          shadow.append(inner);
+          inner.attachShadow({ mode: 'open' }).append(document.createElement('textarea'));
+        });
+        h.runner.translateSelection();
+        expect(h.runner.getState()).toEqual({ status: 'refused', reason: 'editable' });
+      });
+
+      it('host sem nenhum campo no shadow não recusa', () => {
+        const h = acrossHost((shadow) => shadow.append(document.createElement('span')));
+        h.runner.translateSelection();
+        expect(h.runner.getState()).toEqual({ status: 'translating' });
+      });
+
+      it('host com campo no shadow, mas FORA do intervalo, não recusa', () => {
+        const h = acrossHost((shadow) => shadow.append(document.createElement('textarea')), {
+          inside: false,
+        });
+        h.runner.translateSelection();
+        expect(h.runner.getState()).toEqual({ status: 'translating' });
+      });
+    });
+
+    it.each([
+      ['hidden'],
+      ['checkbox'],
+      ['radio'],
+      ['button'],
+      ['submit'],
+      ['reset'],
+      ['image'],
+      ['range'],
+      ['color'],
+      ['file'],
+    ])('input type=%s entre as pontas NÃO recusa (não carrega texto digitado)', (type) => {
+      // Um token CSRF escondido, um checkbox estilizado ou um botão entre dois
+      // parágrafos não são rascunho nem senha (achado P2 do reviewer).
+      const h = setup();
+      const before = textIn(el('p'), 'Início do trecho.');
+      el('input', { type });
+      const after = textIn(el('p'), 'Fim do trecho.');
+      const range = document.createRange();
+      range.setStart(before, 0);
+      range.setEnd(after, after.length);
+      h.setSelection({
+        toString: () => 'Início do trecho. Fim do trecho.',
+        anchorNode: before,
+        focusNode: after,
+        rangeCount: 1,
+        getRangeAt: () => range,
+      });
+      h.runner.translateSelection();
+      expect(h.runner.getState()).toEqual({ status: 'translating' });
+    });
+
+    it.each([['text'], ['search'], ['email'], ['tel'], ['url'], ['number'], ['date']])(
+      'input type=%s entre as pontas continua recusando (campo de digitação)',
+      (type) => {
+        const h = setup();
+        const before = textIn(el('p'), 'Início do trecho.');
+        el('input', { type });
+        const after = textIn(el('p'), 'Fim do trecho.');
+        const range = document.createRange();
+        range.setStart(before, 0);
+        range.setEnd(after, after.length);
+        h.setSelection({
+          toString: () => 'Início do trecho. Fim do trecho.',
+          anchorNode: before,
+          focusNode: after,
+          rangeCount: 1,
+          getRangeAt: () => range,
+        });
+        h.runner.translateSelection();
+        expect(h.runner.getState()).toEqual({ status: 'refused', reason: 'editable' });
+      },
+    );
 
     it('host de Shadow DOM aberto sem campo focado não recusa', () => {
       const h = selectPlain('texto de uma página com componente web');

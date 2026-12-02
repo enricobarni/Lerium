@@ -75,7 +75,10 @@ function setup(options: Options = {}) {
     anchorNode: paragraph.firstChild,
     focusNode: paragraph.firstChild,
     rangeCount: text === '' ? 0 : 1,
-    getRangeAt: () => ({ commonAncestorContainer: paragraph.firstChild as Node }),
+    getRangeAt: () => ({
+      commonAncestorContainer: paragraph.firstChild as Node,
+      intersectsNode: () => false,
+    }),
   };
   const feature = createSelectionFeature({
     doc,

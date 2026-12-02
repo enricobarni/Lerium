@@ -75,10 +75,12 @@ export type SelectionState =
 export interface RangeLike {
   readonly commonAncestorContainer: Node;
   /**
-   * Opcional só para simplificar dublês de teste; o `Range` real sempre o tem.
-   * É ele que permite ver o que há ENTRE as pontas da seleção.
+   * É ele que permite ver o que há ENTRE as pontas da seleção. OBRIGATÓRIO de
+   * propósito: se fosse opcional, um dublê sem o método faria a checagem
+   * "falhar aberta" em silêncio e deixaria passar um campo editável. O `Range`
+   * real do DOM sempre o tem.
    */
-  intersectsNode?(node: Node): boolean;
+  intersectsNode(node: Node): boolean;
 }
 
 /**
@@ -136,9 +138,16 @@ const FORM_CONTROLS = new Set(['input', 'textarea', 'select']);
 const isFormControl = (element: Element): boolean =>
   FORM_CONTROLS.has(element.localName.toLowerCase());
 
-/** O elemento do nó: ele mesmo se for elemento, senão o pai (nó de texto). */
-const elementOf = (node: Node): Element | null =>
-  node.nodeType === 1 ? (node as Element) : node.parentElement;
+/**
+ * O elemento do nó: ele mesmo se for elemento, o `<html>` se for o documento
+ * (um Ctrl+A pode ancorar no próprio documento; sem isto a seleção parecia
+ * "vazia" e a recusa mostrava a mensagem errada), senão o pai (nó de texto).
+ */
+const elementOf = (node: Node): Element | null => {
+  if (node.nodeType === 1) return node as Element;
+  if (node.nodeType === 9) return (node as Document).documentElement;
+  return node.parentElement;
+};
 
 /** O próprio elemento é `contenteditable` (o `isInEditableContext` só olha os ancestrais). */
 function isSelfEditable(element: Element): boolean {
@@ -158,6 +167,52 @@ function isEditableElementOrAncestor(element: Element): boolean {
   return false;
 }
 
+const TYPED_FIELD_SELECTOR = 'input, textarea, select, [contenteditable]';
+
+/**
+ * `<input>` que NÃO carrega texto digitado: um token CSRF escondido, um checkbox
+ * estilizado ou um botão entre dois parágrafos não são rascunho nem senha, e
+ * recusar por eles só faria a recusa virar ruído. Os demais (text, search,
+ * email, tel, url, number, password, data...) continuam recusando.
+ */
+const NON_TEXT_INPUT_TYPES = new Set([
+  'hidden',
+  'checkbox',
+  'radio',
+  'button',
+  'submit',
+  'reset',
+  'image',
+  'range',
+  'color',
+  'file',
+]);
+
+/** Campo em que o usuário digita (ou escolhe): editável, `textarea`, `select` ou `input` de texto. */
+function carriesTypedText(element: Element): boolean {
+  if (element.localName.toLowerCase() === 'input') {
+    const type = (element.getAttribute('type') ?? 'text').trim().toLowerCase();
+    return !NON_TEXT_INPUT_TYPES.has(type);
+  }
+  return isFormControl(element) || isSelfEditable(element);
+}
+
+/**
+ * Há campo digitável dentro deste shadow root aberto (inclusive em shadow
+ * aninhado)? Acima de 10 níveis recusa por cautela.
+ */
+function shadowHasTypedField(shadow: ShadowRoot, depth: number): boolean {
+  if (depth > 10) return true;
+  for (const candidate of shadow.querySelectorAll(TYPED_FIELD_SELECTOR)) {
+    if (carriesTypedText(candidate)) return true;
+  }
+  for (const element of shadow.querySelectorAll('*')) {
+    const inner = element.shadowRoot;
+    if (inner !== null && shadowHasTypedField(inner, depth + 1)) return true;
+  }
+  return false;
+}
+
 /**
  * O intervalo selecionado ATRAVESSA algum campo editável ou de formulário?
  *
@@ -168,17 +223,19 @@ function isEditableElementOrAncestor(element: Element): boolean {
  * dúvida, recusa. Um campo fora do intervalo não conta.
  */
 function rangeCrossesEditable(range: RangeLike): boolean {
-  if (typeof range.intersectsNode !== 'function') return false;
-  const container = range.commonAncestorContainer;
   // Ctrl+A pode dar o próprio documento como ancestral comum.
-  const root =
-    container.nodeType === 9 ? (container as Document).documentElement : elementOf(container);
+  const root = elementOf(range.commonAncestorContainer);
   if (root === null) return false;
-  for (const candidate of root.querySelectorAll('input, textarea, select, [contenteditable]')) {
-    if (
-      (isFormControl(candidate) || isSelfEditable(candidate)) &&
-      range.intersectsNode(candidate)
-    ) {
+  for (const candidate of root.querySelectorAll(TYPED_FIELD_SELECTOR)) {
+    if (carriesTypedText(candidate) && range.intersectsNode(candidate)) return true;
+  }
+  // Shadow DOM ABERTO: `querySelectorAll` não entra nele, e `intersectsNode`
+  // devolve `false` para nós de OUTRA árvore (o shadow root). Por isso o teste
+  // é feito no HOST, que está na árvore da página: se o intervalo o cobre e há
+  // campo digitável lá dentro, recusa.
+  for (const host of [root, ...root.querySelectorAll('*')]) {
+    const shadow = host.shadowRoot;
+    if (shadow !== null && range.intersectsNode(host) && shadowHasTypedField(shadow, 1)) {
       return true;
     }
   }
