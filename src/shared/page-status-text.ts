@@ -59,6 +59,8 @@ export const partialMessage = (untranslated: number): string =>
  * configuração reaproveitam `STATE_ERROR_MESSAGES`; só os códigos que o job de
  * página não tem ficam aqui.
  */
+/** Rótulo do botão do popup. Texto fixo: nunca vem do estado da página. */
+export const SELECTION_BUTTON_LABEL = 'Traduzir seleção';
 export const SELECTION_TRANSLATING_MESSAGE = 'Traduzindo a seleção…';
 export const SELECTION_REGION_LABEL = 'Tradução da seleção';
 export const SELECTION_TITLE_DONE = 'Tradução';

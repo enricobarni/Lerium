@@ -54,6 +54,9 @@ if (elements) {
     setTimeout: (fn, ms) => window.setTimeout(fn, ms),
     clearTimeout: (id) => window.clearTimeout(id as number),
     render: createPopupRenderer(elements, (callback) => requestAnimationFrame(callback)),
+    // O resultado aparece no balão da página; deixar o popup aberto só
+    // cobriria a seleção. Mesmo motivo de `openOptions`.
+    onSelectionStarted: () => window.close(),
   });
 
   const { buttons } = elements;
@@ -62,6 +65,7 @@ if (elements) {
   buttons.cancel.addEventListener('click', () => void controller.cancel());
   buttons.showOriginal.addEventListener('click', () => void controller.showOriginal());
   buttons.showTranslation.addEventListener('click', () => void controller.showTranslation());
+  buttons.translateSelection.addEventListener('click', () => void controller.translateSelection());
   buttons.openOptions.addEventListener('click', () => void openOptions());
   // O popup fechou: nada de polling órfão. `unload` está obsoleto no Chrome.
   window.addEventListener('pagehide', () => controller.dispose());
