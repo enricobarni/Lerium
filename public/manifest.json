@@ -29,7 +29,7 @@
     "page": "options/index.html",
     "open_in_tab": true
   },
-  "permissions": ["activeTab", "scripting", "storage"],
+  "permissions": ["activeTab", "contextMenus", "scripting", "storage"],
   "host_permissions": ["http://localhost:11434/*", "http://127.0.0.1:11434/*"],
   "optional_host_permissions": ["http://localhost/*", "http://127.0.0.1/*"]
 }

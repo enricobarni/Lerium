@@ -12,6 +12,7 @@ import {
   NO_TEXT_MESSAGE,
   NOTHING_TRANSLATED_MESSAGE,
   partialMessage,
+  PERMISSION_REQUIRED_MESSAGE,
   PREPARE_FAILED_MESSAGE,
   READY_MESSAGE,
   RESUME_LABEL,
@@ -135,9 +136,7 @@ const STATE_ERRORS_FIXED_IN_OPTIONS: Readonly<Record<PageStateError, boolean>> =
 });
 
 const INJECT_ERROR_MESSAGES: Readonly<Record<PageInjectErrorKind, string>> = Object.freeze({
-  permission_required:
-    'Falta permissão para a porta configurada do Ollama. Abra as configurações e salve o ' +
-    'endereço.',
+  permission_required: PERMISSION_REQUIRED_MESSAGE,
   page_unsupported: UNSUPPORTED_MESSAGE,
   settings_unavailable: INVALID_CONFIG_MESSAGE,
   injection_failed: PREPARE_FAILED_MESSAGE,

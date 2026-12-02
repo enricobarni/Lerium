@@ -49,11 +49,14 @@ describe('manifest.json', () => {
     expect(Object.keys(manifest).sort()).toEqual(ALLOWED_KEYS);
   });
 
-  it('solicita só activeTab, scripting e storage', () => {
+  it('solicita só activeTab, contextMenus, scripting e storage', () => {
     // activeTab + scripting: injeção sob demanda na aba ativa, após gesto do
-    // usuário (ADR-010); storage: preferências em chrome.storage.local (ADR-008).
-    expect(manifest.permissions).toEqual(['activeTab', 'scripting', 'storage']);
+    // usuário (ADR-010); storage: preferências em chrome.storage.local (ADR-008);
+    // contextMenus: itens "Traduzir seleção/página" no menu nativo (ADR-021), sem
+    // acesso a sites e sem aviso de instalação.
+    expect(manifest.permissions).toEqual(['activeTab', 'contextMenus', 'scripting', 'storage']);
     expect(manifest.permissions).not.toContain('tabs');
+    expect(manifest.permissions).not.toContain('notifications');
   });
 
   it('não injeta nem expõe nada de forma estática, sem <all_urls>', () => {

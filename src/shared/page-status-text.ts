@@ -23,6 +23,12 @@ export const PREPARE_FAILED_MESSAGE =
 export const COMMAND_FAILED_MESSAGE =
   'Não foi possível falar com a página. Recarregue a página e tente de novo.';
 export const INVALID_CONFIG_MESSAGE = 'Configuração inválida. Revise as configurações.';
+export const PERMISSION_REQUIRED_MESSAGE =
+  'Falta permissão para a porta configurada do Ollama. Abra as configurações e salve o ' +
+  'endereço.';
+/** Menu de contexto sobre uma seleção dentro de um iframe: o Lerium só lê o quadro principal. */
+export const SELECTION_FRAME_MESSAGE =
+  'A seleção está dentro de um quadro da página, que o Lerium ainda não traduz.';
 
 /**
  * Rótulos do botão de retomar (ADR-020). Fixos de propósito: o rótulo nunca
