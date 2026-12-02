@@ -1,6 +1,12 @@
 import { createOllamaTranslationProvider } from '../core/ollama-translation-provider';
 import { createSettingsRepository } from '../storage/settings-repository';
 import { restrictToTrustedContexts } from '../storage/storage-access';
+import { PAGE_COMMAND_MESSAGE_TYPE, PAGE_INJECT_MESSAGE_TYPE } from '../shared/page-control';
+import {
+  ACTION_DEFAULT_TITLE,
+  createContextMenuClickHandler,
+  installContextMenus,
+} from './context-menu';
 import { createInjectHandler, createInjectionRegistry } from './injection';
 import { createMessageHandler, isHandledMessage } from './message-router';
 import { createPageJobHandler } from './page-job';
@@ -46,6 +52,51 @@ const injectPage = createInjectHandler({
     return results[0] ?? null;
   },
   registry: injectionRegistry,
+});
+
+// Menus de contexto (ADR-021). Itens criados na instalação/atualização; o clique
+// reaproveita o injetor do popup e concede `activeTab` à aba. Sem popup, a falha
+// aparece no distintivo e no título da ação (texto fixo, nunca da página).
+chrome.runtime.onInstalled.addListener(() => {
+  void installContextMenus({
+    removeAll: () => chrome.contextMenus.removeAll(),
+    create: (item) =>
+      chrome.contextMenus.create(
+        { id: item.id, title: item.title, contexts: item.contexts },
+        // Lê `lastError` para o Chrome não registrar "unchecked runtime.lastError".
+        () => void chrome.runtime.lastError,
+      ),
+  });
+});
+
+const clearFeedback = (tabId: number): void => {
+  void chrome.action.setBadgeText({ tabId, text: '' }).catch(() => undefined);
+  // Valor explícito (o `default_title` do manifesto): '' pode deixar o tooltip vazio.
+  void chrome.action.setTitle({ tabId, title: ACTION_DEFAULT_TITLE }).catch(() => undefined);
+};
+const handleMenuClick = createContextMenuClickHandler({
+  inject: (tabId) => injectPage({ type: PAGE_INJECT_MESSAGE_TYPE, tabId }),
+  sendCommand: (tabId, command) =>
+    chrome.tabs.sendMessage(
+      tabId,
+      { type: PAGE_COMMAND_MESSAGE_TYPE, command },
+      // Só o frame principal tem o content script (ADR-010).
+      { frameId: 0 },
+    ),
+  showFeedback: (tabId, message) => {
+    void chrome.action.setBadgeText({ tabId, text: '!' }).catch(() => undefined);
+    void chrome.action
+      .setTitle({ tabId, title: `${ACTION_DEFAULT_TITLE}: ${message}` })
+      .catch(() => undefined);
+  },
+  clearFeedback,
+});
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  void handleMenuClick(info, tab);
+});
+// Navegação ou recarga encerra o assunto do aviso.
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.status === 'loading') clearFeedback(tabId);
 });
 
 const handleMessage = createMessageHandler({

@@ -68,7 +68,7 @@ const TEXT_EXTENSIONS = ['.js', '.mjs', '.html', '.css', '.json', '.map'];
 const isTextFile = (file) => TEXT_EXTENSIONS.includes(extname(file));
 
 // Manifesto do pacote: privilégio mínimo (PLAN.md §8).
-const EXPECTED_PERMISSIONS = ['activeTab', 'scripting', 'storage'];
+const EXPECTED_PERMISSIONS = ['activeTab', 'contextMenus', 'scripting', 'storage'];
 // Só loopback em http, com porta opcional; `localhost.evil.com` não passa.
 const LOOPBACK_PATTERN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?\/.*$/;
 const FORBIDDEN_MANIFEST_KEYS = [

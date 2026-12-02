@@ -6,8 +6,8 @@
 ## Estado atual
 
 - **Fase:** 6 — Seleção, contexto e controles: planejada em 01/12/2026; **controles (`resume`) e indicador mesclados** (PRs #32 a #34); **seleção implementada** em `feat/selection-translation`; falta o menu de contexto e o Gate. A Fase 5 está concluída com ressalvas e publicada na `0.3.0`
-- **Tarefa:** `feat/selection-translation` pronta localmente, revisada por verifier, reviewer e security (aguarda push e PR); em seguida `feat/context-menus`, que exige conferir a documentação do Chrome e explicar a permissão nova. Retomar por [HANDOFF.md](HANDOFF.md)
-- **Repositório:** `main` em `e33c6b3` (merge do PR #34); sem worktrees. Última validação completa de código, na branch da seleção (`2cd7024`): lint, typecheck, build com código 0 e 2401 testes (55 arquivos); E2E só no CI
+- **Tarefa:** `feat/context-menus` pronta localmente (menu de contexto, ADR-021 aceita), revisada por reviewer e security; em seguida o smoke no Chrome real e `test/phase-6-gate`. Retomar por [HANDOFF.md](HANDOFF.md)
+- **Repositório:** `main` em `27cf8fb` (merge do PR #35, seleção). Última validação completa de código, na branch do menu: lint, typecheck, build com código 0 e 2420 testes (56 arquivos); E2E só no CI
 - **Aceite manual de `feat/viewport-priority`** (31/10/2026): `firstVisibleMs` 2–4 s e `visibleLatency` 3–5 s no Chrome real; pausa ocasional da tela com o popup avançando (ver ADR-016)
 - **Fase 4:** concluída — PRs #17–#23 mesclados; Gate cumprido (E2E de ida e volta byte a byte e aceite manual do responsável no Chrome real)
 - **Fase 3:** concluída — PRs #13–#16 mesclados; gate cumprido (18/18 execuções com o modelo real); ADR-011 aceita após conferência do model card pelo responsável
@@ -63,6 +63,24 @@ Conjuntos de escrita que colidem: `feat/translation-toggle` e a ligação da sel
 **Fora da Fase 6:** cache de trechos, SPA e domínios excluídos (Fase 7), permissões opcionais por domínio, detecção automática do idioma de origem, atalho `commands`, opção para desligar o indicador, seleção em vários quadros, mudar `MAX_UNITS_IN_FLIGHT`.
 
 **Validações executadas:** esta branch altera só Markdown; `git diff --check` e lint rodados pelo coordenador (não independentes).
+
+## Fase 6 — `feat/context-menus`
+
+**Classe:** T3 (D3/R3/I3: permissão nova no manifesto). Branch a partir da `main` em `27cf8fb`, depois do merge do PR #35. Autorizado pelo responsável (01/12/2026, noite) a prosseguir sem aprovação enquanto estivesse ausente.
+
+**O que muda.** Dois itens no menu nativo do Chrome: **Traduzir seleção** (contexto `selection`) e **Traduzir página** (contexto `page`). Permissão nova `contextMenus` nos três lugares fixados (`public/manifest.json`, `tests/unit/manifest.test.ts`, `scripts/verify-dist.mjs`). Módulo puro `src/background/context-menu.ts`; ligação em `src/background/index.ts`. Reaproveita o injetor e o content script do popup; nenhum texto da página passa pelo menu.
+
+**Documentação do Chrome conferida** (leitura em developer.chrome.com, autorizada): clique no menu concede `activeTab`; `contextMenus` sem aviso de instalação; `documentUrlPatterns` só filtra. Detalhes na ADR-021, agora Aceita.
+
+**Comportamento.** "Traduzir página" consulta o estado e só inicia (parada) ou retoma (`cancelled`/`error`); traduzindo ou traduzida, não faz nada. Seleção em iframe recusada com aviso. Falhas sem popup: distintivo `!` e título da ação da aba, apagados no próximo clique e a cada carregamento. Um refactor mínimo moveu `PERMISSION_REQUIRED_MESSAGE` para `page-status-text.ts` (texto idêntico, usado também pelo popup).
+
+**Validação (coordenador, `7f88ec8` + correção do título):** lint 0, typecheck 0, 56 arquivos / 2420 testes, build 0 (`verify-dist` ok). Baseline antes da edição: 55 arquivos / 2401 testes verdes. Mutação temporária provou que os testes pegam "iniciar sem consultar o estado" e "aceitar seleção de iframe"; o arquivo foi restaurado e conferido com `cmp`. E2E NOT_RUN local (CI).
+
+**Revisão independente.** Security: nenhum bloqueante, 0 médio, 3 baixos, 4 informativos (aviso de instalação, `sender.url`, `documentId` no envio, aviso com chave desconhecida; os dois primeiros conferidos na documentação ou deixados ao smoke). Reviewer: sem P0/P1; P2 (`setTitle('')` talvez não restaure o tooltip) **corrigido** restaurando `ACTION_DEFAULT_TITLE = 'Lerium'`, com teste de igualdade ao manifesto; P3 (acordar o worker a cada carregamento; ligação do `index.ts` sem teste; clique duplo em Traduzir página) aceitos e registrados na ADR-021. A correção do título foi validada só pelo coordenador (sem nova rodada de reviewer).
+
+**Ciclos:** 1/2 usado no P2 do reviewer.
+
+**Pendências:** smoke no Chrome real (`sender.url` do service worker aceito pelo content script; tooltip depois do aviso; seleção em iframe); `test/phase-6-gate`; decisão da `0.4.0` (D10).
 
 ## Fase 6 — `feat/selection-translation`
 
